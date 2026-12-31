@@ -1,17 +1,20 @@
-
-import { getWeekNum, roundToNearest } from './timetable-calc.js';
-import { parseTime, formatTime, parseCSV } from './timetable-utils.js';
-import { createCSVUpload, createWeekStartSelector, createOffsetControls } from './timetable-layout.js';
-
-// Attach utility functions to window for use in timetable-layout.js
-window.getWeekNum = getWeekNum;
-window.parseTime = parseTime;
+// index.html loads this file with ?v=<version>. Pass it on, so a deploy can never pair a new app.js
+// with older cached modules.
+const version = new URL(import.meta.url).search;
+const [
+  { parseCSV, parseTime, formatTime, toDateKey },
+  { buildSchedule, dayOfWeek },
+  { ALL_MONTHS, createCSVUpload, createMonthPager, createNotice, createOffsetControls, createWeekStartSelector, dateLabel, monthKey, renderTimetable },
+] = await Promise.all([
+  import(`./timetable-utils.js${version}`),
+  import(`./timetable-calc.js${version}`),
+  import(`./timetable-layout.js${version}`),
+]);
 
 // --- Debug Toggle Logic ---
 const DEBUG_KEY = 'debugMode';
 window.debugEnabled = localStorage.getItem(DEBUG_KEY) === 'true';
 window.debugLog = (...args) => { if (window.debugEnabled) console.log(...args); };
-window.debugError = (...args) => { if (window.debugEnabled) console.error(...args); };
 
 const debugToggleBtn = document.getElementById('debug-toggle');
 function updateDebugButton() {
@@ -30,26 +33,14 @@ debugToggleBtn.addEventListener('click', () => {
 // --- Theme Toggle Logic ---
 const themeToggleBtn = document.getElementById('theme-toggle');
 const THEME_KEY = 'timetableTheme';
-function setTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme);
-  if (theme === 'dark') {
-    themeToggleBtn.classList.add('dark');
-    themeToggleBtn.textContent = '🌙 Dark';
-  } else if (theme === 'light') {
-    themeToggleBtn.classList.remove('dark');
-    themeToggleBtn.textContent = '☀️ Light';
-  } else {
-    themeToggleBtn.classList.remove('dark');
-    themeToggleBtn.textContent = '🌗 System';
-  }
-}
+const THEME_LABELS = { dark: '🌙 Dark', light: '☀️ Light', system: '🌗 System' };
 function getSystemTheme() {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 function applyTheme() {
-  let theme = localStorage.getItem(THEME_KEY) || 'system';
-  if (theme === 'system') theme = getSystemTheme();
-  setTheme(theme);
+  const choice = localStorage.getItem(THEME_KEY) || 'system';
+  document.documentElement.setAttribute('data-theme', choice === 'system' ? getSystemTheme() : choice);
+  themeToggleBtn.textContent = THEME_LABELS[choice];
 }
 themeToggleBtn.addEventListener('click', () => {
   let current = localStorage.getItem(THEME_KEY) || 'system';
@@ -63,122 +54,182 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 applyTheme();
 
 // --- Config/state ---
-const prayers = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
-const csvPrayerMap = { Fajr: ["Fajr"], Dhuhr: ["Dhuhr", "Zuhr"], Asr: ["Asr"], Maghrib: ["Maghrib"], Isha: ["Isha"] };
+const prayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 const defaultOffsets = { Fajr: 20, Dhuhr: 0, Asr: 10, Maghrib: 10, Isha: 10 };
-const columnOrderOptions = [
-  { label: 'Athan | Offset | Raw Offset Time | Iqamah', value: 'athan-offset-raw-iqamah', order: ['Athan', 'Offset', 'Raw', 'Iqamah'] },
-  { label: 'Athan | Raw Offset Time | Offset | Iqamah', value: 'athan-raw-offset-iqamah', order: ['Athan', 'Raw', 'Offset', 'Iqamah'] },
-  { label: 'Athan | Iqamah | Offset | Raw Offset Time', value: 'athan-iqamah-offset-raw', order: ['Athan', 'Iqamah', 'Offset', 'Raw'] },
-  { label: 'Athan | Iqamah | Raw Offset Time | Offset', value: 'athan-iqamah-raw-offset', order: ['Athan', 'Iqamah', 'Raw', 'Offset'] },
-];
-let selectedColumnOrder = localStorage.getItem('selectedColumnOrder') || 'athan-offset-raw-iqamah';
-let offsetToleranceNeg = Number(localStorage.getItem("offsetToleranceNeg") || 2);
-let offsetTolerancePos = Number(localStorage.getItem("offsetTolerancePos") || 3);
-let staticIqamahOverrides = JSON.parse(localStorage.getItem("staticIqamahOverrides") || "null") || {};
+const columnOrders = {
+  'athan-offset-raw-iqamah': ['Athan', 'Offset', 'Raw', 'Iqamah'],
+  'athan-raw-offset-iqamah': ['Athan', 'Raw', 'Offset', 'Iqamah'],
+  'athan-iqamah-offset-raw': ['Athan', 'Iqamah', 'Offset', 'Raw'],
+  'athan-iqamah-raw-offset': ['Athan', 'Iqamah', 'Raw', 'Offset'],
+};
+const columnOrder = columnOrders[localStorage.getItem('selectedColumnOrder')] ?? columnOrders['athan-offset-raw-iqamah'];
 
-// Load CSV: localStorage first, then auto-fetch the bundled file
-let csvData = null;
-const uploadedCSV = localStorage.getItem("uploadedCSV");
-if (uploadedCSV) {
-  try { csvData = parseCSV(uploadedCSV); } catch {}
+function readJSON(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 }
-if (!csvData) {
-  try {
-    const res = await fetch('./salah_timings.csv');
-    if (res.ok) {
-      const text = await res.text();
-      csvData = parseCSV(text);
-    }
-  } catch {}
+function saveAndRender(key, value) {
+  localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+  render();
 }
 
-async function render() {
-  const app = document.getElementById("app");
-  if (!app) return;
+// --- Timetable source ---
+// An upload is tied to the published timetable it replaced. Once a newer one is published, that
+// takes over again; otherwise a single upload would hide every later update on this device. The
+// upload is kept, and can be switched back on.
+const UPLOAD_KEY = 'uploadedCSV';
+const UPLOAD_META_KEY = 'uploadedCSVMeta';
+
+function fingerprint(text) {
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
+  return `${text.length}-${hash >>> 0}`;
+}
+
+async function loadPublished() {
   try {
-    app.innerHTML = `<h2>Athan & Iqamah Timings Adjuster</h2>`;
-
-    // CSV Upload UI
-    createCSVUpload(app, (csv) => {
-      localStorage.setItem("uploadedCSV", csv);
-      csvData = parseCSV(csv);
-      render();
-    });
-
-    // Week start selector
-    let weekStart = localStorage.getItem("iqamahWeekStart") || "Sunday";
-
-    const weekStartDiv = document.createElement("div");
-    weekStartDiv.style.marginBottom = "16px";
-    const weekStartLabel = document.createElement("label");
-    weekStartLabel.innerHTML = `<b>Week starts on:</b> `;
-    const weekStartSel = document.createElement("select");
-    ["Sunday", "Monday", "Saturday"].forEach(opt => {
-      const o = document.createElement("option");
-      o.value = opt;
-      o.textContent = opt;
-      if (weekStart === opt) o.selected = true;
-      weekStartSel.appendChild(o);
-    });
-    weekStartSel.addEventListener("change", e => {
-      localStorage.setItem("iqamahWeekStart", e.target.value);
-      render();
-    });
-    weekStartLabel.appendChild(weekStartSel);
-    weekStartDiv.appendChild(weekStartLabel);
-    app.appendChild(weekStartDiv);
-
-    // Offset controls with per-prayer thresholds
-    let prayerOffsets = JSON.parse(localStorage.getItem("iqamahPrayerOffsets") || "null") || {};
-    let prayerThresholds = JSON.parse(localStorage.getItem("iqamahPrayerThresholds") || "null") || {};
-    createOffsetControls(app, prayers, prayerOffsets, staticIqamahOverrides, prayerThresholds,
-      (prayer, value) => {
-        prayerOffsets[prayer] = value;
-        localStorage.setItem("iqamahPrayerOffsets", JSON.stringify(prayerOffsets));
-        render();
-      },
-      (prayer, value) => {
-        if (!staticIqamahOverrides[prayer]) staticIqamahOverrides[prayer] = {};
-        staticIqamahOverrides[prayer]["all"] = value;
-        localStorage.setItem("staticIqamahOverrides", JSON.stringify(staticIqamahOverrides));
-        render();
-      },
-      (prayer, negVal, posVal) => {
-        if (!prayerThresholds[prayer]) prayerThresholds[prayer] = {};
-        prayerThresholds[prayer].neg = negVal;
-        prayerThresholds[prayer].pos = posVal;
-        localStorage.setItem("iqamahPrayerThresholds", JSON.stringify(prayerThresholds));
-        render();
-      }
-    );
-
-    // Timetable rendering
-    if (!csvData || !Array.isArray(csvData) || csvData.length === 0) {
-      app.innerHTML += `<p class='error-message'>No timings loaded. Please upload a CSV file.</p>`;
-      return;
-    }
-
-    // Call the modular timetable rendering function (implement in timetable-layout.js)
-    if (typeof window.renderTimetable === 'function') {
-      window.renderTimetable(app, csvData, {
-        prayers,
-        csvPrayerMap,
-        defaultOffsets,
-        prayerOffsets, // Pass user offsets
-        columnOrderOptions,
-        selectedColumnOrder,
-        prayerThresholds, // Pass per-prayer thresholds
-        staticIqamahOverrides
-      });
-    } else {
-      app.innerHTML += `<p class='warning-message'>Timetable rendering function not implemented.</p>`;
-    }
-
+    // no-cache still uses the cached copy, but only after checking that it is current
+    const res = await fetch('./salah_timings.csv', { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`the server answered ${res.status}.`);
+    const text = await res.text();
+    return { ...parseCSV(text), key: fingerprint(text) };
   } catch (e) {
-    if (app) app.innerHTML = `<div class='error-message'>Error: ${e.message}</div>`;
     console.error(e);
+    return { rows: [], warnings: [], key: null, error: `The published timetable could not be loaded: ${e.message}` };
   }
+}
+
+function loadUpload() {
+  const text = localStorage.getItem(UPLOAD_KEY);
+  if (!text) return null;
+  try {
+    return { ...parseCSV(text), ...readJSON(UPLOAD_META_KEY, {}) };
+  } catch (e) {
+    return { rows: [], warnings: [], error: e.message };
+  }
+}
+
+const published = await loadPublished();
+let upload = loadUpload();
+let uploadError = null;
+let selectedMonth = null;
+
+const usingUpload = () => Boolean(upload?.rows.length) && (published.key === null || upload.replaces === published.key);
+
+function setUploadActive(active) {
+  const meta = { name: upload.name, replaces: active ? published.key : null };
+  localStorage.setItem(UPLOAD_META_KEY, JSON.stringify(meta));
+  Object.assign(upload, meta);
+  selectedMonth = null;
+  render();
+}
+
+function handleUpload(text, name) {
+  try {
+    const parsed = parseCSV(text); // check it before replacing anything
+    localStorage.setItem(UPLOAD_KEY, text);
+    upload = { ...parsed, name };
+    uploadError = null;
+    setUploadActive(true);
+  } catch (e) {
+    uploadError = `"${name}" was not loaded. ${e.message}`;
+    render();
+  }
+}
+
+function removeUpload() {
+  localStorage.removeItem(UPLOAD_KEY);
+  localStorage.removeItem(UPLOAD_META_KEY);
+  upload = null;
+  render();
+}
+
+function sourceNotices(source, today) {
+  const notices = [];
+  const { rows, warnings } = source;
+  const range = rows.length ? `${dateLabel(rows[0].date)} to ${dateLabel(rows[rows.length - 1].date)}` : '';
+  if (uploadError) notices.push(createNotice('error', uploadError));
+  if (published.error) notices.push(createNotice('error', published.error));
+  if (usingUpload()) {
+    notices.push(createNotice('info', `Showing your uploaded file${upload.name ? ` ${upload.name}` : ''} (${range}), on this device only.`,
+      published.rows.length ? [{ label: 'Use published timetable', onClick: () => setUploadActive(false) }] : []));
+  } else if (upload) {
+    notices.push(createNotice('info', 'Showing the published timetable. A file you uploaded earlier is still saved on this device.', [
+      ...(upload.rows.length ? [{ label: 'Use my upload', onClick: () => setUploadActive(true) }] : []),
+      { label: 'Remove it', onClick: removeUpload },
+    ]));
+  }
+  if (warnings.length) notices.push(createNotice('warning', 'Some of this file could not be read.', [], warnings));
+  if (rows.length && !rows.some(r => r.date === today)) {
+    notices.push(createNotice('warning', `There are no times for today. This timetable covers ${range}.`));
+  }
+  return notices;
+}
+
+// --- Rendering ---
+const section = document.createElement('section');
+section.className = 'timetable-section';
+document.getElementById('app-container').append(section);
+
+function renderSection(schedule, today, focusId) {
+  const months = [...new Set(schedule.map(e => monthKey(e.row.date)))];
+  const todayMonth = monthKey(today);
+  if (selectedMonth !== ALL_MONTHS && !months.includes(selectedMonth)) {
+    // This month, or the closest one there is
+    selectedMonth = months.findLast(m => m <= todayMonth) ?? months[0];
+  }
+  const showAll = selectedMonth === ALL_MONTHS;
+  const entries = showAll ? schedule : schedule.filter(e => monthKey(e.row.date) === selectedMonth);
+  const table = renderTimetable(entries, { prayers, columnOrder, today, showMonth: showAll, formatTime, dayOfWeek });
+  section.replaceChildren(
+    createMonthPager(months, selectedMonth, todayMonth, (month, id) => {
+      selectedMonth = month;
+      renderSection(schedule, today, id);
+    }),
+    table,
+  );
+
+  // Bring today into view inside the table without moving the page
+  const todayRow = table.querySelector('.today-row');
+  if (todayRow) {
+    const headHeight = table.querySelector('thead').offsetHeight;
+    table.scrollTop = todayRow.offsetTop - headHeight - todayRow.offsetHeight * 2;
+  }
+  if (focusId) {
+    const target = document.getElementById(focusId);
+    (target.disabled ? document.getElementById('month-select') : target).focus({ preventScroll: true });
+  }
+}
+
+function render() {
+  const app = document.getElementById('app');
+  const today = toDateKey(new Date());
+  const weekStart = localStorage.getItem('iqamahWeekStart') || 'Sunday';
+  const offsets = { ...defaultOffsets, ...readJSON('iqamahPrayerOffsets', {}) };
+  const thresholds = readJSON('iqamahPrayerThresholds', {});
+  const overrides = readJSON('staticIqamahOverrides', {});
+  const source = usingUpload() ? upload : published;
+
+  const heading = document.createElement('h2');
+  heading.textContent = 'Athan & Iqamah Timings Adjuster';
+  app.replaceChildren(heading, ...sourceNotices(source, today));
+  createCSVUpload(app, handleUpload);
+  createWeekStartSelector(app, weekStart, value => saveAndRender('iqamahWeekStart', value));
+  createOffsetControls(app, prayers, offsets, overrides, thresholds,
+    (prayer, value) => saveAndRender('iqamahPrayerOffsets', { ...offsets, [prayer]: value }),
+    (prayer, value) => saveAndRender('staticIqamahOverrides', { ...overrides, [prayer]: value }),
+    (prayer, neg, pos) => saveAndRender('iqamahPrayerThresholds', { ...thresholds, [prayer]: { neg, pos } }),
+    { parseTime, formatTime });
+
+  if (!source.rows.length) {
+    section.replaceChildren(createNotice('warning', 'No timings loaded. Please upload a CSV file.'));
+    return;
+  }
+  const fixedTimes = Object.fromEntries(prayers
+    .filter(prayer => overrides[prayer]?.useFixed)
+    .map(prayer => [prayer, parseTime(overrides[prayer].all)]));
+  const schedule = buildSchedule(source.rows, { prayers, weekStart, offsets, thresholds, fixedTimes });
+  window.debugLog('[SCHEDULE]', { weekStart, offsets, thresholds, overrides, schedule });
+  renderSection(schedule, today);
 }
 
 render();
