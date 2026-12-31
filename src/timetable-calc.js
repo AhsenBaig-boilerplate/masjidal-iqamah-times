@@ -63,10 +63,11 @@ export function weeklyIqamah(athanTimes, { offset, threshold, fixed }) {
 }
 
 /**
+ * Prayers in daily get the exact offset after each day's Athan, unless they have a fixed time.
  * Returns one entry per row, in order:
  *   { row, week, prayers: { [prayer]: { athan, raw, iqamah, offset, min, max, fixed, moved } } }
  */
-export function buildSchedule(rows, { prayers, weekStart, offsets, thresholds = {}, fixedTimes = {} }) {
+export function buildSchedule(rows, { prayers, weekStart, offsets, thresholds = {}, fixedTimes = {}, daily = [] }) {
   return groupWeeks(rows, weekStart).flatMap((weekRows, week) => {
     const settings = {};
     for (const prayer of prayers) {
@@ -88,11 +89,14 @@ export function buildSchedule(rows, { prayers, weekStart, offsets, thresholds = 
         const { offset, ...shared } = settings[prayer];
         const athan = row[prayer];
         const known = Number.isFinite(athan);
+        const raw = known ? athan + offset : null;
+        const iqamah = daily.includes(prayer) && !shared.fixed ? raw : shared.iqamah;
         return [prayer, {
           ...shared,
           athan,
-          raw: known ? athan + offset : null,
-          offset: known && shared.iqamah !== null ? shared.iqamah - athan : null,
+          raw,
+          iqamah,
+          offset: known && iqamah !== null ? iqamah - athan : null,
         }];
       })),
     }));
