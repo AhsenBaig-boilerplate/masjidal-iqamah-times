@@ -17,6 +17,8 @@
   --sunrise: #fef3c7;
   --sunrise-text: #78350f;
   --friday: #dbeafe;
+  --first-day: #ede9fe;
+  --first-day-line: #4f46e5;
   --today: #fde68a;
   --today-text: #422006;
   --info: #e0f2fe;
@@ -41,6 +43,8 @@
   --sunrise: #422006;
   --sunrise-text: #fcd34d;
   --friday: #1e3a5f;
+  --first-day: #3b2f63;
+  --first-day-line: #818cf8;
   --today: #854d0e;
   --today-text: #fef9c3;
   --info: #0c4a6e;
@@ -386,6 +390,8 @@ select {
 .prayer-table tbody tr:nth-child(even) td { background: var(--surface-alt); }
 .prayer-table tbody tr.friday-row td { background: var(--friday); }
 .prayer-table tbody tr.week-start td { border-top: 2px solid var(--line-strong); }
+.prayer-table tbody tr.first-day-row td { border-top: 4px solid var(--first-day-line); }
+.prayer-table tbody tr.first-day-row td:not(.iqamah-cell, .masjidal-cell, .sunrise-cell) { background: var(--first-day); }
 .prayer-table tbody tr td.raw-cell { color: var(--muted); }
 .prayer-table tbody tr td.sunrise-cell {
   background: var(--sunrise);
@@ -397,7 +403,7 @@ select {
   color: var(--iqamah-text);
   font-weight: 700;
 }
-.prayer-table tbody tr.today-row td:not(.iqamah-cell):not(.masjidal-cell) {
+.prayer-table tbody tr.today-row td:not(.iqamah-cell, .masjidal-cell) {
   background: var(--today);
   color: var(--today-text);
   font-weight: 700;

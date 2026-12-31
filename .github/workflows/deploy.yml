@@ -1,11 +1,9 @@
-# Branch flow: feature/* → dev → main (one direction only, no auto-sync back)
-# main deploys to /  (production, self-contained)
-# dev   deploys to /dev/ (staging, modular ES module rewrite)
+# Branch flow: feature/* → main. main deploys to production.
 name: Deploy
 
 on:
   push:
-    branches: [ main, dev ]
+    branches: [ main ]
   workflow_dispatch:
   schedule:
     - cron: '17 9 * * *' # daily, about 1-2 AM Pacific: refresh the Masjidal times
@@ -32,36 +30,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          fetch-depth: 0
 
       - name: Build staging directory
         run: |
-          mkdir -p staging staging/dev
+          mkdir -p staging
 
-          # main branch → root
           rsync -av \
             --exclude='.git' \
             --exclude='.github' \
             --exclude='staging' \
             . staging/
 
-          # dev branch → /dev/
-          git fetch origin dev
-          git worktree add /tmp/dev-worktree origin/dev
-          rsync -av \
-            --exclude='.git' \
-            --exclude='.github' \
-            /tmp/dev-worktree/ staging/dev/
-
           # Iqamah times published on Masjidal. If they cannot be read, keep the ones already live.
           curl -fsS --max-time 20 -o /tmp/previous.json https://masjidal-iqamah-times.ahsenbaig.dev/masjidal_iqamah.json || true
           node scripts/fetch-masjidal.js staging/masjidal_iqamah.json /tmp/previous.json
-          if [ -f staging/masjidal_iqamah.json ]; then cp staging/masjidal_iqamah.json staging/dev/; fi
 
           # Name each file's version after its commit, so browsers can cache it until it changes
           sed -i "s/?v=dev/?v=$(git rev-parse --short HEAD)/; s/version = 'dev';/version = '$(git rev-parse --short HEAD)';/" staging/index.html
-          dev_version=$(git rev-parse --short origin/dev)
-          sed -i "s/?v=dev/?v=$dev_version/; s/version = 'dev';/version = '$dev_version';/" staging/dev/index.html
 
           # CNAME for prod custom domain only
           echo "masjidal-iqamah-times.ahsenbaig.dev" > staging/CNAME

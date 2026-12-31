@@ -80,7 +80,7 @@ function offsetFeedback(p) {
 }
 
 /** Render schedule entries (see buildSchedule) as a table inside a scroll container. */
-export function renderTimetable(entries, { prayers, columnOrder, today, published = null, clockChangeDates = [], formatTime, dayOfWeek }) {
+export function renderTimetable(entries, { prayers, columnOrder, today, published = null, clockChangeDates = [], isWeekStart = () => false, formatTime, dayOfWeek }) {
 	const time = minutes => formatTime(minutes) || '—';
 	// Masjidal's own Iqamah sits beside ours, for the prayers it publishes one for
 	const columnsFor = Object.fromEntries(prayers.map(prayer => [prayer,
@@ -133,7 +133,7 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 		const day = dayOfWeek(date);
 		const isToday = date === today;
 		const tr = el('tr', {
-			class: [day === 5 && 'friday-row', spans[i] > 0 && 'week-start', isToday && 'today-row'].filter(Boolean).join(' ') || null,
+			class: [day === 5 && 'friday-row', isWeekStart(date) && 'first-day-row', spans[i] > 0 && 'week-start', isToday && 'today-row'].filter(Boolean).join(' ') || null,
 			'aria-current': isToday ? 'date' : null,
 		},
 			el('td', { class: 'date-cell' }, String(Number(date.slice(8)))),
