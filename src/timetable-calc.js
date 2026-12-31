@@ -3,7 +3,7 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_START_INDEX = { Sunday: 0, Monday: 1, Saturday: 6 };
 const SLOT = 5; // Iqamah times land on 5-minute marks
-const MIN_GAP = 5; // least minutes between Athan and Iqamah that rounding may leave on any day
+const MIN_GAP = 5; // least minutes between Athan and Iqamah however wide the Early limit is set
 const CLOCK_CHANGE_MINUTES = 30; // Dhuhr drifts under a minute a day; a jump this big is DST
 
 export const DEFAULT_THRESHOLD = { neg: -2, pos: 3 };
@@ -38,14 +38,14 @@ export function groupWeeks(rows, weekStart) {
 
 /**
  * The 5-minute mark that suits a week best. first and last are the earliest and latest target times
- * (Athan + offset) in the week. A mark inside the Early/Late limits on every day wins; in weeks where
- * Athan moves too far for that, the one that oversteps them least does, whether that rounds up or down.
+ * (Athan + offset) in the week. No mark before earliest is considered, so the Early limit holds on
+ * every day; Late gives way in weeks where Athan moves too far for both, by as little as possible.
  * Ties go to the mark closest to the middle of the week's targets, then to the later one.
  */
-function closestSlot(first, last, threshold, earliest) {
+function closestSlot(first, last, late, earliest) {
   let best = null;
   for (let slot = ceilSlot(earliest); slot <= Math.max(ceilSlot(earliest), ceilSlot(last)); slot += SLOT) {
-    const overstep = Math.max(0, slot - first - threshold.pos, last + threshold.neg - slot);
+    const overstep = Math.max(0, slot - first - late);
     const distance = Math.abs(slot - (first + last) / 2);
     if (!best || overstep < best.overstep || (overstep === best.overstep && distance <= best.distance)) best = { slot, overstep, distance };
   }
@@ -63,7 +63,8 @@ export function weeklyIqamah(athanTimes, { offset, threshold, fixed }) {
   if (Number.isFinite(fixed)) {
     iqamah = fixed;
   } else if (valid.length) {
-    iqamah = closestSlot(Math.min(...valid) + offset, latest + offset, threshold, latest + Math.min(offset, MIN_GAP));
+    const leastGap = Math.max(offset + threshold.neg, Math.min(offset, MIN_GAP));
+    iqamah = closestSlot(Math.min(...valid) + offset, latest + offset, threshold.pos, latest + leastGap);
   } else {
     return { iqamah: null, moved: false };
   }
