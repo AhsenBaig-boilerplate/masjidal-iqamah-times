@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { formatTime, parseCSV, parseDate, parseTime } from '../src/timetable-utils.js';
 import { SEASONAL_RULES } from '../src/masjid-config.js';
+import { OFFSET_ICONS, offsetFeedback } from '../src/timetable-layout.js';
 import { buildSchedule, dayOfWeek, groupWeeks, inSeason, iqamahChanges, weekStartOf, weeklyIqamah } from '../src/timetable-calc.js';
 
 const HEADER = 'Date,Fajr,Sunrise,Zuhr,Asr,Maghrib,Isha';
@@ -224,4 +225,14 @@ test('for every week, prayer and setting, Early holds and no allowed multiple of
     }
   }
   assert.ok(checked > 30000);
+});
+
+test('every Offset icon is explained in the key', () => {
+  const range = { min: 8, max: 13 };
+  const icons = [
+    { ...range, offset: 10 }, { ...range, offset: 7 }, { ...range, offset: 14 },
+    { season: 'used' }, { season: 'skipped' }, { fixed: true, moved: true },
+  ].map(p => offsetFeedback(p).icon);
+  assert.deepEqual(new Set(icons), new Set(Object.keys(OFFSET_ICONS)));
+  assert.equal(offsetFeedback({ season: 'used' }).icon, '📌');
 });
