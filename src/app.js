@@ -61,7 +61,7 @@ applyTheme();
 
 // --- Config/state ---
 const prayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-const defaultOffsets = { Fajr: 20, Dhuhr: 0, Asr: 10, Maghrib: 10, Isha: 10 };
+const defaultOffsets = { Fajr: 20, Dhuhr: 15, Asr: 10, Maghrib: 10, Isha: 10 };
 const columnOrders = {
   'athan-offset-raw-iqamah': ['Athan', 'Offset', 'Raw', 'Iqamah'],
   'athan-raw-offset-iqamah': ['Athan', 'Raw', 'Offset', 'Iqamah'],
