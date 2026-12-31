@@ -3,12 +3,12 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_START_INDEX = { Sunday: 0, Monday: 1, Saturday: 6 };
 const SLOT = 5; // Iqamah times land on 5-minute marks
+const MIN_GAP = 5; // least minutes between Athan and Iqamah that rounding may leave on any day
 const CLOCK_CHANGE_MINUTES = 30; // Dhuhr drifts under a minute a day; a jump this big is DST
 
 export const DEFAULT_THRESHOLD = { neg: -2, pos: 3 };
 
 const ceilSlot = minutes => Math.ceil(minutes / SLOT) * SLOT;
-const floorSlot = minutes => Math.floor(minutes / SLOT) * SLOT;
 const toUTC = dateKey => Date.parse(`${dateKey}T00:00:00Z`);
 
 export const dayOfWeek = dateKey => new Date(toUTC(dateKey)).getUTCDay();
@@ -37,6 +37,22 @@ export function groupWeeks(rows, weekStart) {
 }
 
 /**
+ * The 5-minute mark that suits a week best. first and last are the earliest and latest target times
+ * (Athan + offset) in the week. A mark inside the Early/Late limits on every day wins; in weeks where
+ * Athan moves too far for that, the one that oversteps them least does, whether that rounds up or down.
+ * Ties go to the mark closest to the middle of the week's targets, then to the later one.
+ */
+function closestSlot(first, last, threshold, earliest) {
+  let best = null;
+  for (let slot = ceilSlot(earliest); slot <= Math.max(ceilSlot(earliest), ceilSlot(last)); slot += SLOT) {
+    const overstep = Math.max(0, slot - first - threshold.pos, last + threshold.neg - slot);
+    const distance = Math.abs(slot - (first + last) / 2);
+    if (!best || overstep < best.overstep || (overstep === best.overstep && distance <= best.distance)) best = { slot, overstep, distance };
+  }
+  return best.slot;
+}
+
+/**
  * One Iqamah time for a prayer for a whole week.
  * Returns { iqamah, moved }; moved is true when it had to be pushed later to clear an Athan.
  */
@@ -47,12 +63,7 @@ export function weeklyIqamah(athanTimes, { offset, threshold, fixed }) {
   if (Number.isFinite(fixed)) {
     iqamah = fixed;
   } else if (valid.length) {
-    // The slot must sit within [offset + neg, offset + pos] of every Athan in the week.
-    const minSlot = ceilSlot(latest + offset + threshold.neg);
-    const maxSlot = floorSlot(Math.min(...valid) + offset + threshold.pos);
-    const preferred = Math.round((valid[0] + offset) / SLOT) * SLOT;
-    // If nothing satisfies every day, keep the minimum gap after the latest Athan.
-    iqamah = minSlot > maxSlot ? minSlot : Math.min(Math.max(preferred, minSlot), maxSlot);
+    iqamah = closestSlot(Math.min(...valid) + offset, latest + offset, threshold, latest + Math.min(offset, MIN_GAP));
   } else {
     return { iqamah: null, moved: false };
   }
