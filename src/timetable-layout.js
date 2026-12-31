@@ -98,12 +98,23 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 	// Merge Iqamah cells down each week. A month heading interrupts the week it falls in, so the
 	// time is shown again below it.
 	const group = entry => `${entry.week} ${monthKey(entry.row.date)}`;
-	const spans = entries.map((entry, i) => {
-		if (i > 0 && group(entries[i - 1]) === group(entry)) return 0;
-		let end = i + 1;
-		while (end < entries.length && group(entries[end]) === group(entry)) end++;
-		return end - i;
-	});
+	const spansBy = key => {
+		const keys = entries.map(key);
+		return keys.map((k, i) => {
+			if (i > 0 && keys[i - 1] === k) return 0;
+			let end = i + 1;
+			while (end < keys.length && keys[end] === k) end++;
+			return end - i;
+		});
+	};
+	const spans = spansBy(group);
+	// Masjidal can change its Iqamah on any day, so merge only days that share a time. A time that
+	// falls before Athan starts its own cell, so the warning covers exactly the days affected.
+	const publishedDay = (entry, prayer) => published?.[entry.row.date]?.[prayer] ?? {};
+	const publishedSpans = Object.fromEntries(prayers.map(prayer => [prayer, spansBy(entry => {
+		const { athan, iqamah } = publishedDay(entry, prayer);
+		return `${group(entry)} ${iqamah} ${iqamah < athan}`;
+	})]));
 
 	const body = el('tbody');
 	entries.forEach((entry, i) => {
@@ -125,21 +136,21 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 		for (const prayer of prayers) {
 			const p = entry.prayers[prayer];
 			columnsFor[prayer].forEach((column, j, all) => {
-				if (column === 'Iqamah' && spans[i] === 0) return;
+				const span = column === 'Iqamah' ? spans[i] : column === 'Masjidal' ? publishedSpans[prayer][i] : 1;
+				if (span === 0) return; // covered by the merged cell above
 				const td = el('td', { class: `${column.toLowerCase()}-cell${j === all.length - 1 ? ' block-end' : ''}` });
+				if (span > 1) td.rowSpan = span;
 				if (column === 'Masjidal') {
-					const { athan, iqamah } = published[date]?.[prayer] ?? {};
+					const { athan, iqamah } = publishedDay(entry, prayer);
 					td.append(time(iqamah));
 					if (iqamah < athan) {
 						td.classList.add('too-early');
-						td.title = `Published before the ${formatTime(athan)} Athan`;
+						td.title = 'Published before Athan';
 					}
 				} else if (column === 'Athan') td.append(time(p.athan));
 				else if (column === 'Raw') td.append(time(p.raw));
-				else if (column === 'Iqamah') {
-					td.append(time(p.iqamah));
-					if (spans[i] > 1) td.rowSpan = spans[i];
-				} else if (p.offset === null) td.append('—');
+				else if (column === 'Iqamah') td.append(time(p.iqamah));
+				else if (p.offset === null) td.append('—');
 				else {
 					const sign = p.offset > 0 ? '+' : p.offset < 0 ? '−' : '';
 					const feedback = offsetFeedback(p);

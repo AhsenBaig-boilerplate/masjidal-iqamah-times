@@ -302,12 +302,13 @@ select {
   color: var(--iqamah-text);
   font-weight: 700;
 }
-.prayer-table tbody tr.today-row td:not(.iqamah-cell) {
+.prayer-table tbody tr.today-row td:not(.iqamah-cell):not(.masjidal-cell) {
   background: var(--today);
   color: var(--today-text);
   font-weight: 700;
 }
 .prayer-table tbody tr td.masjidal-cell {
+  background: var(--surface);
   font-weight: 600;
 }
 .prayer-table tbody tr td.masjidal-cell.too-early {

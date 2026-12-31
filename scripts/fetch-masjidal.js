@@ -18,9 +18,10 @@ const addMonths = (month, n) => {
 };
 
 async function fetchMonth(month) {
+  // Theme 3 is the layout that lists Iqamah for all five prayers, Maghrib included.
   // The page has no "show this month" option, so ask for the one after the month before
   const url = new URL('https://timing.athanplus.com/masjid/widgets/monthly');
-  url.search = new URLSearchParams({ theme: '2', masjid_id: MASJIDAL_ID, action: 'next', date: `${addMonths(month, -1)}-01` });
+  url.search = new URLSearchParams({ theme: '3', masjid_id: MASJIDAL_ID, action: 'next', date: `${addMonths(month, -1)}-01` });
   const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`Masjidal answered ${res.status} for ${month}.`);
   return parseMonthlyPage(await res.text(), month, parseTime);
