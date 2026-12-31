@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { formatTime, parseCSV, parseDate, parseTime } from '../src/timetable-utils.js';
+import { buildSchedule, dayOfWeek, groupWeeks, weekStartOf } from '../src/timetable-calc.js';
+
+const HEADER = 'Date,Fajr,Sunrise,Zuhr,Asr,Maghrib,Isha';
+const TIMES = '5:42 AM,6:53 AM,12:47 PM,4:08 PM,6:40 PM,7:51 PM';
+const prayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+const offsets = { Fajr: 20, Dhuhr: 0, Asr: 10, Maghrib: 10, Isha: 10 };
+const published = parseCSV(readFileSync(new URL('../salah_timings.csv', import.meta.url), 'utf8'));
+
+test('parseTime reads the formats spreadsheets produce', () => {
+  for (const s of ['4:08 PM', '4:08PM', '04:08 pm', '4:08 p.m.', '16:08', '16:08:00', '4:08:00 PM']) {
+    assert.equal(parseTime(s), 16 * 60 + 8, s);
+  }
+  assert.equal(parseTime('12:05 AM'), 5);
+  assert.equal(parseTime('12:05 PM'), 725);
+  assert.equal(parseTime('1:05', 'Dhuhr'), 785);
+  assert.equal(parseTime('4:08', 'Asr'), 968);
+  assert.equal(parseTime('5:42', 'Fajr'), 342);
+  for (const s of ['', undefined, 'abc', '25:00', '4:75 PM', '13:00 PM']) assert.ok(Number.isNaN(parseTime(s)), String(s));
+});
+
+test('formatTime wraps past midnight and hides unreadable values', () => {
+  assert.equal(formatTime(0), '12:00 AM');
+  assert.equal(formatTime(785), '1:05 PM');
+  assert.equal(formatTime(24 * 60 + 5), '12:05 AM');
+  assert.equal(formatTime(NaN), '');
+  assert.equal(formatTime(null), '');
+});
+
+test('parseDate keeps the calendar date and rejects impossible ones', () => {
+  for (const s of ['10/01/2026', '10/1/2026', '2026-10-01', '2026-10-01T00:00:00Z', '10/1/26', 'Oct 1, 2026', '1-Oct-26']) {
+    assert.equal(parseDate(s), '2026-10-01', s);
+  }
+  assert.equal(parseDate('02/30/2027'), null);
+  assert.equal(parseDate(''), null);
+});
+
+test('parseCSV accepts BOM, quotes, semicolons, CRLF, header case and blank rows', () => {
+  const row = `10/01/2026,${TIMES}`;
+  const quote = line => line.split(',').map(c => `"${c}"`).join(',');
+  const variants = {
+    bom: `\uFEFF${HEADER}\n${row}`,
+    quotes: `${quote(HEADER)}\n${quote(row)}`,
+    semicolons: `${HEADER}\n${row}`.replaceAll(',', ';'),
+    crlf: `${HEADER}\r\n${row}\r\n,,,,,,\r\n`,
+    upper: `${HEADER.toUpperCase()}\n${row}`,
+  };
+  for (const [name, text] of Object.entries(variants)) {
+    const { rows, warnings } = parseCSV(text);
+    assert.equal(rows.length, 1, name);
+    assert.deepEqual(rows[0], { date: '2026-10-01', Fajr: 342, Sunrise: 413, Dhuhr: 767, Asr: 968, Maghrib: 1120, Isha: 1191 }, name);
+    assert.deepEqual(warnings, [], name);
+  }
+});
+
+test('parseCSV sorts, detects day-first dates and reports problems', () => {
+  const { rows, warnings } = parseCSV(`${HEADER}\n13/01/2027,${TIMES}\n02/01/2027,${TIMES}\nnope,${TIMES}`);
+  assert.deepEqual(rows.map(r => r.date), ['2027-01-02', '2027-01-13']);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /Line 4/);
+  assert.throws(() => parseCSV('a,b\n1,2'), /Missing columns/);
+  assert.throws(() => parseCSV(''), /empty/);
+  assert.throws(() => parseCSV(HEADER), /No rows/);
+});
+
+test('the published timetable has every day, readable and in prayer order', () => {
+  const { rows, warnings } = published;
+  assert.deepEqual(warnings, []);
+  const day = r => Date.parse(r.date) / 86400000;
+  for (let i = 1; i < rows.length; i++) assert.equal(day(rows[i]) - day(rows[i - 1]), 1, `gap before ${rows[i].date}`);
+  for (const r of rows) {
+    const t = [r.Fajr, r.Sunrise, r.Dhuhr, r.Asr, r.Maghrib, r.Isha];
+    assert.deepEqual(t, [...t].sort((a, b) => a - b), r.date);
+  }
+});
+
+test('weeks follow the chosen start day', () => {
+  assert.equal(weekStartOf('2026-12-31', 'Sunday'), '2026-12-27');
+  assert.equal(weekStartOf('2026-12-31', 'Monday'), '2026-12-28');
+  assert.equal(weekStartOf('2026-12-27', 'Monday'), '2026-12-21');
+  assert.equal(weekStartOf('2027-01-01', 'Saturday'), '2026-12-26');
+  assert.equal(dayOfWeek('2027-01-01'), 5);
+});
+
+test('a week with a clock change is split there', () => {
+  const weeks = groupWeeks(published.rows, 'Monday');
+  assert.ok(weeks.some(w => w[0].date === '2026-11-01'));
+  assert.ok(weeks.some(w => w[0].date === '2027-03-14'));
+});
+
+for (const weekStart of ['Sunday', 'Monday', 'Saturday']) {
+  test(`Iqamah is never before Athan, and is one time per week (${weekStart})`, () => {
+    for (const fixedTimes of [{}, { Fajr: 330, Dhuhr: 750, Asr: 1020, Maghrib: 1020, Isha: 1140 }]) {
+      const weekly = new Map();
+      for (const { row, week, prayers: p } of buildSchedule(published.rows, { prayers, weekStart, offsets, fixedTimes })) {
+        for (const prayer of prayers) {
+          const { athan, iqamah, offset } = p[prayer];
+          assert.ok(iqamah >= athan, `${row.date} ${prayer}`);
+          assert.ok(offset < 60 || prayer in fixedTimes, `${row.date} ${prayer} offset ${offset}`);
+          assert.equal(offset, iqamah - athan);
+          const key = `${week}-${prayer}`;
+          assert.equal(weekly.get(key) ?? iqamah, iqamah);
+          weekly.set(key, iqamah);
+        }
+      }
+    }
+  });
+}
+
+test('missing times stay blank instead of being invented', () => {
+  const { rows } = parseCSV(`${HEADER}\n10/01/2026,,6:53 AM,12:47 PM,4:08 PM,6:40 PM,7:51 PM`);
+  const [entry] = buildSchedule(rows, { prayers, weekStart: 'Sunday', offsets });
+  assert.equal(entry.prayers.Fajr.iqamah, null);
+  assert.equal(entry.prayers.Fajr.offset, null);
+  assert.equal(entry.prayers.Fajr.raw, null);
+});
