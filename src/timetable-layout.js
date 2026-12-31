@@ -80,7 +80,7 @@ function offsetFeedback(p) {
 }
 
 /** Render schedule entries (see buildSchedule) as a table inside a scroll container. */
-export function renderTimetable(entries, { prayers, columnOrder, today, published = null, clockChangeDates = [], isWeekStart = () => false, formatTime, dayOfWeek }) {
+export function renderTimetable(entries, { prayers, columnOrder, today, published = null, clockChangeDates = [], isWeekStart = () => false, publishedState = () => 'ok', formatTime, dayOfWeek }) {
 	const time = minutes => formatTime(minutes) || '—';
 	// Masjidal's own Iqamah sits beside ours, for the prayers it publishes one for
 	const columnsFor = Object.fromEntries(prayers.map(prayer => [prayer,
@@ -115,12 +115,14 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 	// One cell a week, except where Iqamah follows each day's Athan
 	const iqamahSpans = Object.fromEntries(prayers.map(prayer => [prayer,
 		spansBy(entry => `${group(entry)} ${entry.prayers[prayer].iqamah}`)]));
-	// Masjidal can change its Iqamah on any day, so merge only days that share a time. A time that
-	// falls before Athan starts its own cell, so the warning covers exactly the days affected.
+	// Masjidal can change its Iqamah on any day, so merge only days that share a time and a
+	// highlight, so each colour covers exactly the days it is about.
 	const publishedDay = (entry, prayer) => published?.[entry.row.date]?.[prayer] ?? {};
 	const publishedSpans = Object.fromEntries(prayers.map(prayer => [prayer, spansBy(entry => {
-		const { athan, iqamah } = publishedDay(entry, prayer);
-		return `${group(entry)} ${iqamah} ${iqamah < athan}`;
+		const day = publishedDay(entry, prayer);
+		const ours = entry.prayers[prayer].iqamah;
+		const state = publishedState(day, ours);
+		return `${group(entry)} ${day.iqamah} ${state} ${state === 'different' ? ours : ''}`;
 	})]));
 
 	const body = el('tbody');
@@ -148,11 +150,15 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 				const td = el('td', { class: `${column.toLowerCase()}-cell${j === all.length - 1 ? ' block-end' : ''}` });
 				if (span > 1) td.rowSpan = span;
 				if (column === 'Masjidal') {
-					const { athan, iqamah } = publishedDay(entry, prayer);
-					td.append(time(iqamah));
-					if (iqamah < athan) {
+					const day = publishedDay(entry, prayer);
+					const state = publishedState(day, p.iqamah);
+					td.append(time(day.iqamah));
+					if (state === 'early') {
 						td.classList.add('too-early');
 						td.title = 'Published before Athan';
+					} else if (state === 'different') {
+						td.classList.add('different');
+						td.title = `Differs from our ${time(p.iqamah)}`;
 					}
 				} else if (column === 'Athan') td.append(time(p.athan));
 				else if (column === 'Raw') td.append(time(p.raw));
@@ -189,6 +195,13 @@ export function renderClockCard(target, { next, following, days, shift }) {
 			el('thead', {}, el('tr', {}, ...['Prayer', 'Day before', 'From that day'].map(h => el('th', { scope: 'col' }, h)))),
 			el('tbody', {}, ...shift.map(s => el('tr', {}, el('th', { scope: 'row' }, s.prayer), el('td', {}, s.before), el('td', {}, s.after))))) : null,
 		following ? el('p', { class: 'clock-next' }, `After that, clocks go ${direction(following)} on ${dateLabel(following.date)}.`) : null));
+}
+
+/** What the colours in the Masjidal column mean. */
+export function createMasjidalLegend() {
+	return el('p', { class: 'legend' },
+		el('span', { class: 'legend-early' }, 'Before Athan'),
+		el('span', { class: 'legend-different' }, 'Differs from our Iqamah'));
 }
 
 export function createCSVUpload(app, onUpload) {

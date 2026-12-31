@@ -4,10 +4,10 @@ const version = new URL(import.meta.url).search;
 const [
   { DAILY_PRAYERS, SEASONAL_RULES, TIMEZONE },
   { clockChanges, dateInZone, daysBetween },
-  { checkPublished },
+  { checkPublished, publishedState },
   { parseCSV, parseTime, formatTime },
   { buildSchedule, dayOfWeek, iqamahChanges, weekStartOf },
-  { ALL_MONTHS, createCSVUpload, createMonthPager, createNotice, createOffsetControls, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, monthKey, renderClockCard, renderTimetable },
+  { ALL_MONTHS, createCSVUpload, createMasjidalLegend, createMonthPager, createNotice, createOffsetControls, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, monthKey, renderClockCard, renderTimetable },
 ] = await Promise.all([
   import(`./masjid-config.js${version}`),
   import(`./dst.js${version}`),
@@ -270,7 +270,7 @@ function renderSection(schedule, today, focusId) {
   const shown = view === ALL_MONTHS ? months : months.slice(start, start + Number(view));
   const entries = schedule.filter(e => shown.includes(monthKey(e.row.date)));
   const table = renderTimetable(entries, {
-    prayers, columnOrder, today, formatTime, dayOfWeek,
+    prayers, columnOrder, today, formatTime, dayOfWeek, publishedState,
     isWeekStart: date => weekStartOf(date, localStorage.getItem('iqamahWeekStart') || 'Sunday') === date,
     published: comparing() ? masjidal.days : null,
     clockChangeDates: clockChanges(schedule[0].row.date, TIMEZONE, 6).map(c => c.date),
@@ -284,6 +284,7 @@ function renderSection(schedule, today, focusId) {
       renderSection(schedule, today, id);
     }),
     ...(masjidal ? [compareToggle()] : []),
+    ...(comparing() ? [createMasjidalLegend()] : []),
     exportButton(entries, today),
     ...masjidalNotices(schedule.map(e => e.row), today),
     table,

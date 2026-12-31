@@ -44,6 +44,13 @@ export function parseMonthlyPage(html, month, parseTime) {
   return days;
 }
 
+/** How a published day compares with our own Iqamah: 'early' (before Athan), 'different', or 'ok'. */
+export function publishedState({ athan, iqamah }, ourIqamah) {
+  if (!Number.isFinite(iqamah)) return 'ok';
+  if (iqamah < athan) return 'early';
+  return Number.isFinite(ourIqamah) && iqamah !== ourIqamah ? 'different' : 'ok';
+}
+
 /** Join consecutive dates: [{ prayer, from, to }], in date order. */
 function toRanges(items) {
   const ranges = [];

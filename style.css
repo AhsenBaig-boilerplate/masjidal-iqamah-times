@@ -24,6 +24,8 @@
   --info: #e0f2fe;
   --warning: #fef3c7;
   --error: #fee2e2;
+  --different: #fed7aa;
+  --different-text: #7c2d12;
 }
 [data-theme="dark"] {
   color-scheme: dark;
@@ -50,6 +52,8 @@
   --info: #0c4a6e;
   --warning: #713f12;
   --error: #7f1d1d;
+  --different: #7c3a0a;
+  --different-text: #ffedd5;
 }
 
 /* --- Layout --- */
@@ -416,6 +420,31 @@ select {
   background: var(--error);
   color: var(--text);
   text-decoration: underline wavy #dc2626;
+}
+.prayer-table tbody tr td.masjidal-cell.different {
+  background: var(--different);
+  color: var(--different-text);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 8px 12px;
+  font-size: 0.875rem;
+}
+.legend span {
+  padding: 2px 10px;
+  border-radius: 4px;
+}
+.legend-early {
+  background: var(--error);
+  text-decoration: underline wavy #dc2626;
+}
+.legend-different {
+  background: var(--different);
+  color: var(--different-text);
 }
 .offset-icon {
   cursor: help;
