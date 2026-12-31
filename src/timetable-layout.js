@@ -1,9 +1,10 @@
 // DOM rendering: monthly timetable, pager, notices and settings controls.
-// Dependencies are passed in by app.js so every module is loaded under the same cache-busting version.
+// Dependencies are passed in by app.js, so every module is loaded under the same cache-busting version.
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const ALL_MONTHS = 'all';
+const VIEWS = [['1', '1 month'], ['2', '2 months'], [ALL_MONTHS, 'All months']];
 
 export const monthKey = dateKey => dateKey.slice(0, 7);
 export const monthLabel = key => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
@@ -35,23 +36,27 @@ export function createNotice(kind, text, actions = [], details = []) {
 		list || null);
 }
 
-/** Month pager. onSelect receives a month key or ALL_MONTHS. */
-export function createMonthPager(months, selected, todayMonth, onSelect) {
-	const index = months.indexOf(selected);
+/** Month pager. onSelect receives a month key, onView one of VIEWS. */
+export function createMonthPager(months, selected, todayMonth, view, onSelect, onView) {
+	const showAll = view === ALL_MONTHS;
+	const index = showAll ? -1 : months.indexOf(selected);
 	const step = (id, label, text, target) => el('button', {
 		type: 'button', id, 'aria-label': label, disabled: !target, onclick: () => onSelect(target, id),
 	}, text);
 	const select = el('select', {
-		id: 'month-select', 'aria-label': 'Month to show', onchange: e => onSelect(e.target.value, 'month-select'),
-	},
-		...months.map(m => el('option', { value: m }, monthLabel(m))),
-		el('option', { value: ALL_MONTHS }, 'All months'));
+		id: 'month-select', 'aria-label': 'First month to show', disabled: showAll, onchange: e => onSelect(e.target.value, 'month-select'),
+	}, ...months.map(m => el('option', { value: m }, monthLabel(m))));
 	select.value = selected;
+	const viewSelect = el('select', {
+		id: 'month-view', 'aria-label': 'Months to show at once', onchange: e => onView(e.target.value, 'month-view'),
+	}, ...VIEWS.map(([value, label]) => el('option', { value }, label)));
+	viewSelect.value = view;
 	return el('nav', { class: 'month-pager', 'aria-label': 'Timetable month' },
 		step('month-prev', 'Previous month', '‹ Prev', index > 0 ? months[index - 1] : null),
 		select,
 		step('month-next', 'Next month', 'Next ›', index >= 0 ? months[index + 1] : null),
-		step('month-today', 'Go to this month', 'Today', months.includes(todayMonth) && todayMonth !== selected ? todayMonth : null));
+		step('month-today', 'Go to this month', 'Today', !showAll && months.includes(todayMonth) && todayMonth !== selected ? todayMonth : null),
+		viewSelect);
 }
 
 function offsetFeedback(p) {
@@ -71,51 +76,65 @@ function offsetFeedback(p) {
 }
 
 /** Render schedule entries (see buildSchedule) as a table inside a scroll container. */
-export function renderTimetable(entries, { prayers, columnOrder, today, showMonth, formatTime, dayOfWeek }) {
+export function renderTimetable(entries, { prayers, columnOrder, today, published = null, clockChangeDates = [], formatTime, dayOfWeek }) {
 	const time = minutes => formatTime(minutes) || '—';
-	const lastColumn = columnOrder.length - 1;
+	// Masjidal's own Iqamah sits beside ours, for the prayers it publishes one for
+	const columnsFor = Object.fromEntries(prayers.map(prayer => [prayer,
+		published && entries.some(e => published[e.row.date]?.[prayer]?.iqamah !== undefined) ? [...columnOrder, 'Masjidal'] : columnOrder]));
+	const columnCount = 3 + prayers.reduce((n, prayer) => n + columnsFor[prayer].length, 0); // + date, day, sunrise
 
 	const topRow = el('tr', {},
-		showMonth ? el('th', { rowspan: 2, scope: 'col' }, 'Month') : null,
 		el('th', { rowspan: 2, scope: 'col', class: 'date-cell' }, 'Date'),
 		el('th', { rowspan: 2, scope: 'col' }, 'Day'));
 	const subRow = el('tr');
 	for (const prayer of prayers) {
-		topRow.append(el('th', { colspan: columnOrder.length, scope: 'colgroup', class: 'block-end' }, prayer));
+		topRow.append(el('th', { colspan: columnsFor[prayer].length, scope: 'colgroup', class: 'block-end' }, prayer));
 		if (prayer === 'Fajr') topRow.append(el('th', { rowspan: 2, scope: 'col', class: 'sunrise-head block-end' }, 'Sunrise'));
-		columnOrder.forEach((column, i) => {
-			subRow.append(el('th', { scope: 'col', class: i === lastColumn ? 'block-end' : null }, column === 'Raw' ? 'Raw Time' : column));
+		columnsFor[prayer].forEach((column, i, all) => {
+			subRow.append(el('th', { scope: 'col', class: i === all.length - 1 ? 'block-end' : null }, column === 'Raw' ? 'Raw Time' : column));
 		});
 	}
 
-	// Merge Iqamah cells down each week, counting only the rows on show so weeks that cross a
-	// month boundary still line up.
+	// Merge Iqamah cells down each week. A month heading interrupts the week it falls in, so the
+	// time is shown again below it.
+	const group = entry => `${entry.week} ${monthKey(entry.row.date)}`;
 	const spans = entries.map((entry, i) => {
-		if (i > 0 && entries[i - 1].week === entry.week) return 0;
+		if (i > 0 && group(entries[i - 1]) === group(entry)) return 0;
 		let end = i + 1;
-		while (end < entries.length && entries[end].week === entry.week) end++;
+		while (end < entries.length && group(entries[end]) === group(entry)) end++;
 		return end - i;
 	});
 
 	const body = el('tbody');
 	entries.forEach((entry, i) => {
 		const { date, Sunrise } = entry.row;
+		if (i === 0 || monthKey(entries[i - 1].row.date) !== monthKey(date)) {
+			body.append(el('tr', { class: 'month-row' },
+				el('th', { colspan: columnCount, scope: 'colgroup' }, el('span', {}, monthLabel(date)))));
+		}
 		const day = dayOfWeek(date);
 		const isToday = date === today;
 		const tr = el('tr', {
 			class: [day === 5 && 'friday-row', spans[i] > 0 && 'week-start', isToday && 'today-row'].filter(Boolean).join(' ') || null,
 			'aria-current': isToday ? 'date' : null,
 		},
-			showMonth ? el('td', {}, monthLabel(date)) : null,
 			el('td', { class: 'date-cell' }, String(Number(date.slice(8)))),
-			el('td', {}, DAYS[day]));
+			el('td', {}, DAYS[day], clockChangeDates.includes(date)
+				? el('span', { class: 'offset-icon', role: 'img', title: 'Clocks change today', 'aria-label': 'Clocks change today' }, ' ⏰') : null));
 
 		for (const prayer of prayers) {
 			const p = entry.prayers[prayer];
-			columnOrder.forEach((column, j) => {
+			columnsFor[prayer].forEach((column, j, all) => {
 				if (column === 'Iqamah' && spans[i] === 0) return;
-				const td = el('td', { class: `${column.toLowerCase()}-cell${j === lastColumn ? ' block-end' : ''}` });
-				if (column === 'Athan') td.append(time(p.athan));
+				const td = el('td', { class: `${column.toLowerCase()}-cell${j === all.length - 1 ? ' block-end' : ''}` });
+				if (column === 'Masjidal') {
+					const { athan, iqamah } = published[date]?.[prayer] ?? {};
+					td.append(time(iqamah));
+					if (iqamah < athan) {
+						td.classList.add('too-early');
+						td.title = `Published before the ${formatTime(athan)} Athan`;
+					}
+				} else if (column === 'Athan') td.append(time(p.athan));
 				else if (column === 'Raw') td.append(time(p.raw));
 				else if (column === 'Iqamah') {
 					td.append(time(p.iqamah));
@@ -136,6 +155,22 @@ export function renderTimetable(entries, { prayers, columnOrder, today, showMont
 
 	return el('div', { class: 'table-container', tabindex: 0, role: 'region', 'aria-label': 'Athan and Iqamah timetable' },
 		el('table', { class: 'prayer-table' }, el('thead', {}, topRow, subRow), body));
+}
+
+/** Card for the next clock change. shift lists each prayer's Athan the day before and on the day. */
+export function renderClockCard(target, { next, following, days, shift }) {
+	if (!next) { target.replaceChildren(); return; }
+	const direction = change => (change.minutes > 0 ? 'forward' : 'back');
+	const when = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+	target.replaceChildren(el('section', { class: 'clock-card', 'aria-label': 'Daylight saving time' },
+		el('h3', {}, next.minutes > 0 ? '⏰ Daylight saving time starts' : '⏰ Daylight saving time ends'),
+		el('p', { class: 'clock-date' }, `${DAYS[new Date(`${next.date}T00:00:00Z`).getUTCDay()]}, ${dateLabel(next.date)}`),
+		el('p', {}, `${when}, clocks go ${direction(next)} 1 hour at 2:00 AM.`),
+		shift.length ? el('table', {},
+			el('caption', {}, 'Athan times'),
+			el('thead', {}, el('tr', {}, ...['Prayer', 'Day before', 'From that day'].map(h => el('th', { scope: 'col' }, h)))),
+			el('tbody', {}, ...shift.map(s => el('tr', {}, el('th', { scope: 'row' }, s.prayer), el('td', {}, s.before), el('td', {}, s.after))))) : null,
+		following ? el('p', { class: 'clock-next' }, `After that, clocks go ${direction(following)} on ${dateLabel(following.date)}.`) : null));
 }
 
 export function createCSVUpload(app, onUpload) {

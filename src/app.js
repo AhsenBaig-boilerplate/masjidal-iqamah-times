@@ -2,10 +2,16 @@
 // with older cached modules.
 const version = new URL(import.meta.url).search;
 const [
-  { parseCSV, parseTime, formatTime, toDateKey },
+  { TIMEZONE },
+  { clockChanges, dateInZone, daysBetween },
+  { checkPublished },
+  { parseCSV, parseTime, formatTime },
   { buildSchedule, dayOfWeek },
-  { ALL_MONTHS, createCSVUpload, createMonthPager, createNotice, createOffsetControls, createWeekStartSelector, dateLabel, monthKey, renderTimetable },
+  { ALL_MONTHS, createCSVUpload, createMonthPager, createNotice, createOffsetControls, createWeekStartSelector, dateLabel, monthKey, renderClockCard, renderTimetable },
 ] = await Promise.all([
+  import(`./masjid-config.js${version}`),
+  import(`./dst.js${version}`),
+  import(`./published.js${version}`),
   import(`./timetable-utils.js${version}`),
   import(`./timetable-calc.js${version}`),
   import(`./timetable-layout.js${version}`),
@@ -108,7 +114,18 @@ function loadUpload() {
   }
 }
 
-const published = await loadPublished();
+// Iqamah times published on Masjidal, refreshed on every deploy and once a day (see deploy.yml).
+// The file only exists on the deployed site; without it the page simply leaves the comparison out.
+async function loadMasjidal() {
+  try {
+    const res = await fetch('./masjidal_iqamah.json', { cache: 'no-cache' });
+    if (!res.ok) return null;
+    const file = await res.json();
+    return file?.fetchedAt && file.days ? file : null;
+  } catch { return null; }
+}
+
+const [published, masjidal] = await Promise.all([loadPublished(), loadMasjidal()]);
 let upload = loadUpload();
 let uploadError = null;
 let selectedMonth = null;
@@ -165,7 +182,57 @@ function sourceNotices(source, today) {
   return notices;
 }
 
+const STALE_AFTER_DAYS = 3;
+const COMPARE_KEY = 'compareMasjidal';
+const comparing = () => Boolean(masjidal) && localStorage.getItem(COMPARE_KEY) !== 'false';
+
+function describeRange({ prayer, from, to }) {
+  return `${prayer}, ${from === to ? dateLabel(from) : `${dateLabel(from)} to ${dateLabel(to)}`}`;
+}
+
+function masjidalNotices(rows, today) {
+  if (!comparing()) return [];
+  const { early, mismatch } = checkPublished(masjidal.days, rows, today);
+  const fetched = dateInZone(new Date(masjidal.fetchedAt), TIMEZONE);
+  const notices = [];
+  if (early.length) {
+    notices.push(createNotice('error', `Iqamah is published before Athan on Masjidal. Please correct it there: ${early.map(describeRange).join('; ')}.`));
+  }
+  if (mismatch.length) {
+    notices.push(createNotice('warning', 'Some Athan times on Masjidal differ from this timetable.', [], mismatch.map(describeRange)));
+  }
+  if (daysBetween(fetched, today) > STALE_AFTER_DAYS) {
+    notices.push(createNotice('warning', `Masjidal times have not updated since ${dateLabel(fetched)}, so they may be out of date.`));
+  }
+  return notices;
+}
+
+function compareToggle() {
+  const label = document.createElement('label');
+  label.className = 'compare-toggle';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.id = 'compare-masjidal';
+  input.checked = comparing();
+  input.addEventListener('change', () => {
+    saveAndRender(COMPARE_KEY, String(input.checked));
+    document.getElementById('compare-masjidal').focus({ preventScroll: true });
+  });
+  label.append(input, ` Show Iqamah published on Masjidal (updated ${dateLabel(dateInZone(new Date(masjidal.fetchedAt), TIMEZONE))})`);
+  return label;
+}
+
+function renderClock(rows, today) {
+  const [next, following] = clockChanges(today, TIMEZONE);
+  const index = next ? rows.findIndex(r => r.date === next.date) : -1;
+  const shift = index > 0 ? prayers.map(prayer => ({
+    prayer, before: formatTime(rows[index - 1][prayer]) || '—', after: formatTime(rows[index][prayer]) || '—',
+  })) : [];
+  renderClockCard(document.getElementById('clock-change'), { next, following, days: next ? daysBetween(today, next.date) : null, shift });
+}
+
 // --- Rendering ---
+const VIEW_KEY = 'monthView';
 const section = document.createElement('section');
 section.className = 'timetable-section';
 document.getElementById('app-container').append(section);
@@ -173,18 +240,29 @@ document.getElementById('app-container').append(section);
 function renderSection(schedule, today, focusId) {
   const months = [...new Set(schedule.map(e => monthKey(e.row.date)))];
   const todayMonth = monthKey(today);
-  if (selectedMonth !== ALL_MONTHS && !months.includes(selectedMonth)) {
+  const saved = localStorage.getItem(VIEW_KEY);
+  const view = ['1', '2', ALL_MONTHS].includes(saved) ? saved : '2';
+  if (!months.includes(selectedMonth)) {
     // This month, or the closest one there is
     selectedMonth = months.findLast(m => m <= todayMonth) ?? months[0];
   }
-  const showAll = selectedMonth === ALL_MONTHS;
-  const entries = showAll ? schedule : schedule.filter(e => monthKey(e.row.date) === selectedMonth);
-  const table = renderTimetable(entries, { prayers, columnOrder, today, showMonth: showAll, formatTime, dayOfWeek });
+  const start = months.indexOf(selectedMonth);
+  const shown = view === ALL_MONTHS ? months : months.slice(start, start + Number(view));
+  const table = renderTimetable(schedule.filter(e => shown.includes(monthKey(e.row.date))), {
+    prayers, columnOrder, today, formatTime, dayOfWeek,
+    published: comparing() ? masjidal.days : null,
+    clockChangeDates: clockChanges(schedule[0].row.date, TIMEZONE, 6).map(c => c.date),
+  });
   section.replaceChildren(
-    createMonthPager(months, selectedMonth, todayMonth, (month, id) => {
+    createMonthPager(months, selectedMonth, todayMonth, view, (month, id) => {
       selectedMonth = month;
       renderSection(schedule, today, id);
+    }, (value, id) => {
+      localStorage.setItem(VIEW_KEY, value);
+      renderSection(schedule, today, id);
     }),
+    ...(masjidal ? [compareToggle()] : []),
+    ...masjidalNotices(schedule.map(e => e.row), today),
     table,
   );
 
@@ -202,7 +280,7 @@ function renderSection(schedule, today, focusId) {
 
 function render() {
   const app = document.getElementById('app');
-  const today = toDateKey(new Date());
+  const today = dateInZone(new Date(), TIMEZONE); // the masjid's date, wherever the page is opened
   const weekStart = localStorage.getItem('iqamahWeekStart') || 'Sunday';
   const offsets = { ...defaultOffsets, ...readJSON('iqamahPrayerOffsets', {}) };
   const thresholds = readJSON('iqamahPrayerThresholds', {});
@@ -220,6 +298,7 @@ function render() {
     (prayer, neg, pos) => saveAndRender('iqamahPrayerThresholds', { ...thresholds, [prayer]: { neg, pos } }),
     { parseTime, formatTime });
 
+  renderClock(source.rows, today);
   if (!source.rows.length) {
     section.replaceChildren(createNotice('warning', 'No timings loaded. Please upload a CSV file.'));
     return;
