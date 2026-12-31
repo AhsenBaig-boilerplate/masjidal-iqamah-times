@@ -62,12 +62,41 @@ export function weeklyIqamah(athanTimes, { offset, threshold, fixed }) {
   return { iqamah, moved: false };
 }
 
+/** Whether a date falls in a range of YYYY-MM-DD dates, or of MM-DD dates that may cross new year. */
+export function inSeason(date, { from, to }) {
+  const day = from.length === 5 ? date.slice(5) : date;
+  return from <= to ? day >= from && day <= to : day >= from || day <= to;
+}
+
 /**
+ * The dates on which any of the given prayers' Iqamah changes, from fromDate on:
+ *   [{ date, times: { [prayer]: minutes } }]. The first entry holds the times in force at the start.
+ */
+export function iqamahChanges(entries, prayers, fromDate) {
+  const changes = [];
+  for (const { row, prayers: p } of entries) {
+    if (row.date < fromDate) continue;
+    const times = Object.fromEntries(prayers.map(prayer => [prayer, p[prayer].iqamah]));
+    const last = changes[changes.length - 1]?.times;
+    if (!last || prayers.some(prayer => last[prayer] !== times[prayer])) changes.push({ date: row.date, times });
+  }
+  return changes;
+}
+
+/**
+ * seasons: [{ prayer, from, to, minutes }] set the Iqamah on the days they cover, ahead of any other
+ * method. On a day when that would fall before Athan, the normal time is used instead.
  * Prayers in daily get the exact offset after each day's Athan, unless they have a fixed time.
  * Returns one entry per row, in order:
- *   { row, week, prayers: { [prayer]: { athan, raw, iqamah, offset, min, max, fixed, moved } } }
+ *   { row, week, prayers: { [prayer]: { athan, raw, iqamah, offset, min, max, fixed, moved, season } } }
+ * season is 'used', 'skipped' (it would have been before Athan) or null.
  */
-export function buildSchedule(rows, { prayers, weekStart, offsets, thresholds = {}, fixedTimes = {}, daily = [] }) {
+export function buildSchedule(rows, { prayers, weekStart, offsets, thresholds = {}, fixedTimes = {}, daily = [], seasons = [] }) {
+  const seasonFor = (row, prayer) => {
+    const rule = seasons.findLast(s => s.prayer === prayer && Number.isFinite(s.minutes) && inSeason(row.date, s));
+    if (!rule) return { season: null };
+    return rule.minutes < row[prayer] ? { season: 'skipped' } : { season: 'used', minutes: rule.minutes };
+  };
   return groupWeeks(rows, weekStart).flatMap((weekRows, week) => {
     const settings = {};
     for (const prayer of prayers) {
@@ -79,7 +108,7 @@ export function buildSchedule(rows, { prayers, weekStart, offsets, thresholds = 
         min: offset + threshold.neg,
         max: offset + threshold.pos,
         fixed: Number.isFinite(fixed),
-        ...weeklyIqamah(weekRows.map(r => r[prayer]), { offset, threshold, fixed }),
+        ...weeklyIqamah(weekRows.filter(r => seasonFor(r, prayer).season !== 'used').map(r => r[prayer]), { offset, threshold, fixed }),
       };
     }
     return weekRows.map(row => ({
@@ -90,12 +119,15 @@ export function buildSchedule(rows, { prayers, weekStart, offsets, thresholds = 
         const athan = row[prayer];
         const known = Number.isFinite(athan);
         const raw = known ? athan + offset : null;
-        const iqamah = daily.includes(prayer) && !shared.fixed ? raw : shared.iqamah;
+        const { season, minutes } = seasonFor(row, prayer);
+        const usual = daily.includes(prayer) && !shared.fixed ? raw : shared.iqamah;
+        const iqamah = season === 'used' ? minutes : usual;
         return [prayer, {
           ...shared,
           athan,
           raw,
           iqamah,
+          season,
           offset: known && iqamah !== null ? iqamah - athan : null,
         }];
       })),
