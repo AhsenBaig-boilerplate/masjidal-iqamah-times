@@ -6,14 +6,14 @@ import { parseTime } from '../src/timetable-utils.js';
 
 const LA = 'America/Los_Angeles';
 const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-const TIMES = ['5:52', '6:15', '7:04', '11:58', '12:25', '2:57', '2:55', '5:17', '6:31', '6:30'];
+const TIMES = ['5:52 | 6:15', '7:04', '11:58 | 12:25', '2:57 | <b>2:55</b>', '5:17 | 5:27', '6:31 | 6:30'];
 
 function page(month, { skip, times = TIMES } = {}) {
   const [y, m] = month.split('-').map(Number);
   let rows = '';
   for (let d = 1; d <= new Date(Date.UTC(y, m, 0)).getUTCDate(); d++) {
     if (d === skip) continue;
-    const cells = [d, d === 9 ? 'SHABAN' : 20, DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()], ...times];
+    const cells = [`${d}, ${DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}`, d === 9 ? 'SHABAN' : 20, ...times];
     rows += `<tr class="x">${cells.map(c => `<td style="a"><b>${c}</b>&nbsp;</td>`).join('\n')}</tr>`;
   }
   return `<table><tr><td><table><tr><td>JANUARY</td></tr></table></td></tr><tr><td>JANUARY</td><td>FAJR</td></tr>${rows}</table><script>"<tr><td>1</td></tr>"</script>`;
@@ -33,17 +33,17 @@ test('a Masjidal month is read in full, with AM and PM worked out', () => {
   assert.equal(Object.keys(days).length, 31);
   assert.deepEqual(days['2027-01-26'], {
     Fajr: { athan: 352, iqamah: 375 }, Dhuhr: { athan: 718, iqamah: 745 }, Asr: { athan: 897, iqamah: 895 },
-    Maghrib: { athan: 1037 }, Isha: { athan: 1111, iqamah: 1110 },
+    Maghrib: { athan: 1037, iqamah: 1047 }, Isha: { athan: 1111, iqamah: 1110 },
   });
-  const withMaghrib = [...TIMES.slice(0, 8), '5:27', ...TIMES.slice(8)];
-  assert.equal(parseMonthlyPage(page('2027-01', { times: withMaghrib }), '2027-01', parseTime)['2027-01-01'].Maghrib.iqamah, 1047);
+  const noMaghrib = TIMES.with(4, '5:17');
+  assert.deepEqual(parseMonthlyPage(page('2027-01', { times: noMaghrib }), '2027-01', parseTime)['2027-01-01'].Maghrib, { athan: 1037 });
 });
 
 test('a page that is incomplete, wrong or changed is rejected', () => {
   const parse = (html, month = '2027-01') => () => parseMonthlyPage(html, month, parseTime);
   assert.throws(parse(page('2027-01', { skip: 12 })), /found 30 of 31/);
   assert.throws(parse(page('2027-02')), /not the page for 2027-01/);
-  assert.throws(parse(page('2027-01', { times: TIMES.slice(1) })), /has 9 times/);
+  assert.throws(parse(page('2027-01', { times: TIMES.slice(1) })), /has 5 time columns/);
   assert.throws(parse(page('2027-01', { times: ['soon', ...TIMES.slice(1)] })), /not readable/);
   assert.throws(parse('<html>Maintenance</html>'), /found 0 of 31/);
 });

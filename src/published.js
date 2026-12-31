@@ -3,11 +3,8 @@
 
 const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-// Maghrib normally has one column; 11 times means its Iqamah is published as well
-const LAYOUTS = {
-  10: ['Fajr.athan', 'Fajr.iqamah', 'Sunrise', 'Dhuhr.athan', 'Dhuhr.iqamah', 'Asr.athan', 'Asr.iqamah', 'Maghrib.athan', 'Isha.athan', 'Isha.iqamah'],
-  11: ['Fajr.athan', 'Fajr.iqamah', 'Sunrise', 'Dhuhr.athan', 'Dhuhr.iqamah', 'Asr.athan', 'Asr.iqamah', 'Maghrib.athan', 'Maghrib.iqamah', 'Isha.athan', 'Isha.iqamah'],
-};
+// Columns after the Gregorian and Hijri dates; each prayer cell reads "Athan | Iqamah"
+const COLUMNS = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
 /**
  * Read one month ("YYYY-MM") from Masjidal's monthly page.
@@ -22,26 +19,26 @@ export function parseMonthlyPage(html, month, parseTime) {
   // Innermost rows only: the page nests tables
   for (const [, row] of source.matchAll(/<tr\b[^>]*>((?:(?!<\/?tr\b)[\s\S])*)<\/tr>/gi)) {
     const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m => text(m[1]));
-    if (!/^\d{1,2}$/.test(cells[0] ?? '') || !WEEKDAYS.includes(cells[2]?.toUpperCase())) continue;
-    const date = `${month}-${cells[0].padStart(2, '0')}`;
-    if (WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()] !== cells[2].toUpperCase()) {
-      throw new Error(`${date} is listed as ${cells[2]}, so this is not the page for ${month}.`);
+    const [, number, weekday] = /^(\d{1,2})\s*,\s*([A-Z]{3})$/i.exec(cells[0] ?? '') ?? [];
+    if (!WEEKDAYS.includes(weekday?.toUpperCase())) continue;
+    const date = `${month}-${number.padStart(2, '0')}`;
+    if (WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()] !== weekday.toUpperCase()) {
+      throw new Error(`${date} is listed as ${weekday}, so this is not the page for ${month}.`);
     }
-    const times = cells.slice(3);
-    const layout = LAYOUTS[times.length];
-    if (!layout) throw new Error(`${date} has ${times.length} times; expected 10 or 11.`);
-    const day = Object.fromEntries(PRAYERS.map(p => [p, {}]));
-    layout.forEach((field, i) => {
-      const [prayer, kind] = field.split('.');
-      const minutes = parseTime(times[i], prayer);
-      if (kind && Number.isFinite(minutes)) day[prayer][kind] = minutes;
-      else if (kind === 'athan') throw new Error(`${date} ${prayer} Athan "${times[i]}" is not readable.`);
+    const columns = cells.slice(2);
+    if (columns.length !== COLUMNS.length) throw new Error(`${date} has ${columns.length} time columns; expected ${COLUMNS.length}.`);
+    const day = {};
+    COLUMNS.forEach((prayer, i) => {
+      if (prayer === 'Sunrise') return;
+      const [athan, iqamah] = columns[i].split('|').map(t => parseTime(t, prayer));
+      if (!Number.isFinite(athan)) throw new Error(`${date} ${prayer} Athan "${columns[i]}" is not readable.`);
+      day[prayer] = Number.isFinite(iqamah) ? { athan, iqamah } : { athan };
     });
     if (days[date] && JSON.stringify(days[date]) !== JSON.stringify(day)) throw new Error(`${date} is listed twice with different times.`);
     days[date] = day;
   }
-  const [year, number] = month.split('-').map(Number);
-  const expected = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  const [year, monthNumber] = month.split('-').map(Number);
+  const expected = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
   const found = Object.keys(days).length;
   if (found !== expected) throw new Error(`${month}: found ${found} of ${expected} days.`);
   return days;
