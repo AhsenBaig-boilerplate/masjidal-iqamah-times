@@ -286,11 +286,10 @@ let redrawSection = () => {};
 
 function renderSection(schedule, today, focusId) {
   redrawSection = () => {
-    const before = section.querySelector('.table-container');
+    const { scrollLeft, scrollTop } = section.querySelector('.table-container'); // lost once redrawn
     const focused = section.contains(document.activeElement) ? document.activeElement.id : null;
     renderSection(schedule, today, focused);
-    const after = section.querySelector('.table-container');
-    if (before) after.scrollTo(before.scrollLeft, before.scrollTop);
+    section.querySelector('.table-container').scrollTo(scrollLeft, scrollTop);
   };
   const months = [...new Set(schedule.map(e => monthKey(e.row.date)))];
   const todayMonth = monthKey(today);
