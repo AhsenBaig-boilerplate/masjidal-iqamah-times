@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { formatTime, parseCSV, parseDate, parseTime } from '../src/timetable-utils.js';
-import { buildSchedule, dayOfWeek, groupWeeks, weekStartOf } from '../src/timetable-calc.js';
+import { SEASONAL_RULES } from '../src/masjid-config.js';
+import { buildSchedule, dayOfWeek, groupWeeks, inSeason, iqamahChanges, weekStartOf } from '../src/timetable-calc.js';
 
 const HEADER = 'Date,Fajr,Sunrise,Zuhr,Asr,Maghrib,Isha';
 const TIMES = '5:42 AM,6:53 AM,12:47 PM,4:08 PM,6:40 PM,7:51 PM';
@@ -127,4 +128,51 @@ test('missing times stay blank instead of being invented', () => {
   assert.equal(entry.prayers.Fajr.iqamah, null);
   assert.equal(entry.prayers.Fajr.offset, null);
   assert.equal(entry.prayers.Fajr.raw, null);
+});
+
+test('seasonal times cover their dates, cross new year, and never go before Athan', () => {
+  assert.ok(inSeason('2027-01-05', { from: '12-19', to: '01-16' }));
+  assert.ok(!inSeason('2027-01-17', { from: '12-19', to: '01-16' }));
+  assert.ok(!inSeason('2028-02-10', { from: '2027-02-08', to: '2027-03-08' }));
+  const config = { prayers, weekStart: 'Sunday', offsets };
+  const base = buildSchedule(published.rows, config);
+  const seasons = [{ prayer: 'Isha', from: '2026-12-19', to: '2027-01-31', minutes: 18 * 60 + 30 }];
+  buildSchedule(published.rows, { ...config, seasons }).forEach(({ row, prayers: p }, i) => {
+    const covered = inSeason(row.date, seasons[0]);
+    if (!covered) assert.equal(p.Isha.season, null, row.date);
+    else if (row.Isha > 18 * 60 + 30) assert.equal(p.Isha.season, 'skipped', row.date);
+    else assert.equal(p.Isha.iqamah, 18 * 60 + 30, row.date);
+    assert.ok(p.Isha.iqamah >= row.Isha, row.date);
+    assert.equal(p.Fajr.iqamah, base[i].prayers.Fajr.iqamah);
+  });
+});
+
+test('the default seasonal rules are valid and never skipped', () => {
+  const seasons = SEASONAL_RULES.map(r => ({ ...r, minutes: parseTime(r.time) }));
+  assert.ok(seasons.every(s => prayers.includes(s.prayer) && Number.isFinite(s.minutes) && s.from.length === s.to.length));
+  for (const { row, prayers: p } of buildSchedule(published.rows, { prayers, weekStart: 'Sunday', offsets, seasons })) {
+    for (const prayer of prayers) assert.notEqual(p[prayer].season, 'skipped', `${row.date} ${prayer}`);
+  }
+});
+
+test('the export lists every change and nothing else', () => {
+  const entries = buildSchedule(published.rows, { prayers, weekStart: 'Sunday', offsets });
+  const names = ['Fajr', 'Dhuhr', 'Asr', 'Isha'];
+  const changes = iqamahChanges(entries, names, '2026-12-31');
+  assert.equal(changes[0].date, '2026-12-31');
+  // Carrying each change forward, as Masjidal does, must give back every day
+  let current = -1;
+  for (const { row, prayers: p } of entries.filter(e => e.row.date >= '2026-12-31')) {
+    if (changes[current + 1]?.date === row.date) current++;
+    for (const n of names) assert.equal(changes[current].times[n], p[n].iqamah, `${row.date} ${n}`);
+  }
+  assert.equal(current, changes.length - 1);
+});
+
+test('index.html preloads exactly the modules in src', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const listed = /\[('app'[^\]]*)\]/.exec(html)[1].match(/[\w-]+/g).sort();
+  const files = readdirSync(new URL('../src/', import.meta.url)).map(f => f.replace(/\.js$/, '')).sort();
+  assert.deepEqual(listed, files);
+  assert.ok(html.includes("version = 'dev';") && html.includes('?v=dev"'), 'deploy.yml stamps these');
 });

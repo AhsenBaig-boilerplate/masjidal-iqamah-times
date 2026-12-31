@@ -4,9 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Athan & Iqamah Timings Adjuster</title>
-  <!-- Tailwind CSS via CDN for rapid prototyping -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="./style.css?v=20261231-3">
+  <link rel="stylesheet" href="./style.css?v=dev">
+  <script>
+    // Deploy replaces "dev" with the commit, so files are cached until they change. Fetching every
+    // module up front saves a round trip; keep this list in step with src/ (a test checks it).
+    (function () {
+      var version = 'dev';
+      if (version === 'dev') version += Date.now(); // running locally: never cache
+      ['app', 'masjid-config', 'dst', 'published', 'timetable-utils', 'timetable-calc', 'timetable-layout'].forEach(function (name) {
+        var link = document.createElement('link');
+        link.rel = 'modulepreload';
+        link.href = './src/' + name + '.js?v=' + version;
+        document.head.appendChild(link);
+      });
+      window.assetVersion = version;
+    })();
+  </script>
   <!-- Masjidal timetable widget (fonts must load at page level; its shadow DOM can't load them itself) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,12 +27,12 @@
   <script async src="https://widgets.masjidal.com/timetable/v0/widget.js"></script>
 </head>
 <body>
-  <div id="app-container" class="flex flex-col items-center py-8">
-    <div class="mb-4 flex gap-2">
-      <button id="theme-toggle" class="px-4 py-2 rounded bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100 border border-gray-400 dark:border-gray-600">🌗 System</button>
-      <button id="debug-toggle" class="px-4 py-2 rounded bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100 border border-gray-400 dark:border-gray-600">🐛 Debug: OFF</button>
+  <div id="app-container">
+    <div class="toolbar">
+      <button id="theme-toggle">🌗 System</button>
+      <button id="debug-toggle">🐛 Debug: OFF</button>
     </div>
-    <div class="w-full max-w-7xl mb-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+    <div class="widgets">
       <masjidal-widget
         async
         widget-id="RfxLX5HXTn9Ql6cbvrV-p"
@@ -36,12 +49,12 @@
         <div id="clock-change"></div>
       </div>
     </div>
-    <div id="app" class="w-full max-w-7xl"></div>
+    <div id="app"></div>
   </div>
   <script>
     const script = document.createElement('script');
     script.type = 'module';
-    script.src = './src/app.js?v=' + Date.now();
+    script.src = './src/app.js?v=' + window.assetVersion;
     document.body.appendChild(script);
   </script>
 </body>

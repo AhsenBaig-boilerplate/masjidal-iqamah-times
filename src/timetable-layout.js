@@ -9,7 +9,7 @@ const VIEWS = [['1', '1 month'], ['2', '2 months'], [ALL_MONTHS, 'All months']];
 export const monthKey = dateKey => dateKey.slice(0, 7);
 export const monthLabel = key => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
 
-export const dateLabel = key => `${Number(key.slice(8))} ${monthLabel(key)}`;
+export const dateLabel = key => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${Number(key.slice(8))}, ${key.slice(0, 4)}`;
 
 /** Small element builder. Text is always set as text, never HTML, since cells come from uploads. */
 function el(tag, props = {}, ...children) {
@@ -60,6 +60,10 @@ export function createMonthPager(months, selected, todayMonth, view, onSelect, o
 }
 
 function offsetFeedback(p) {
+	if (p.season === 'used') return { icon: '📅', title: 'Set by a seasonal time.' };
+	if (p.season === 'skipped') {
+		return { icon: '⚠️', title: 'The seasonal time falls before Athan on this day, so the usual time is used.' };
+	}
 	if (p.fixed) {
 		return p.moved
 			? { icon: '⚠️', title: 'The fixed time falls before Athan on at least one day this week, so Iqamah was moved later for the whole week.' }
@@ -443,4 +447,50 @@ export function createOffsetControls(app, prayers, prayerOffsets, staticIqamahOv
 	});
 	offsetControls.appendChild(offsetTable);
 	app.appendChild(offsetControls);
+}
+
+const seasonDateLabel = key => (key.length === 5 ? `${MONTHS[Number(key.slice(0, 2)) - 1]} ${Number(key.slice(3))}` : dateLabel(key));
+
+/** Seasonal times: a list of rules and a form to add one. onReset is null when nothing was changed. */
+export function createSeasonalRules(app, prayers, rules, onChange, onReset, { parseTime, formatTime }) {
+	const items = rules.map((rule, i) => el('li', {},
+		el('span', {}, `${rule.prayer} at ${formatTime(parseTime(rule.time))}, ${seasonDateLabel(rule.from)} to ${seasonDateLabel(rule.to)}${rule.from.length === 5 ? ', every year' : ''}`),
+		el('button', { type: 'button', 'aria-label': `Remove seasonal time ${i + 1}, ${rule.prayer}`, onclick: () => onChange(rules.filter((_, j) => j !== i)) }, 'Remove')));
+
+	const prayer = el('select', { id: 'season-prayer' }, ...prayers.map(p => el('option', { value: p }, p)));
+	const from = el('input', { type: 'date', id: 'season-from', required: true });
+	const to = el('input', { type: 'date', id: 'season-to', required: true });
+	const time = el('input', { type: 'time', id: 'season-time', required: true });
+	const yearly = el('input', { type: 'checkbox', id: 'season-yearly', checked: true });
+	const field = (label, input) => el('label', { for: input.id }, label, input);
+	const check = () => to.setCustomValidity(from.value && to.value && to.value < from.value ? 'The end date is before the start date.' : '');
+	from.addEventListener('change', check);
+	to.addEventListener('change', check);
+	const form = el('form', {
+		class: 'season-form',
+		onsubmit: e => {
+			e.preventDefault();
+			const day = input => (yearly.checked ? input.value.slice(5) : input.value);
+			onChange([...rules, { prayer: prayer.value, from: day(from), to: day(to), time: formatTime(parseTime(time.value)) }]);
+		},
+	}, field('Prayer', prayer), field('From', from), field('To', to), field('Iqamah', time),
+		el('label', { for: 'season-yearly', class: 'season-yearly' }, yearly, ' Every year'),
+		el('button', { type: 'submit' }, 'Add'));
+
+	app.append(el('section', { class: 'seasons' },
+		el('b', {}, 'Seasonal times'),
+		el('p', {}, 'Set an Iqamah time for part of the year. It replaces the method above on those dates.'),
+		items.length ? el('ul', {}, ...items) : el('p', {}, 'None set.'),
+		form,
+		onReset ? el('button', { type: 'button', class: 'season-reset', onclick: onReset }, 'Undo my changes') : null));
+}
+
+/** Save text as a file from the browser. */
+export function downloadFile(name, text) {
+	const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+	const link = el('a', { href: url, download: name });
+	document.body.append(link);
+	link.click();
+	link.remove();
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
