@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clockChanges, dateInZone, daysBetween } from '../src/dst.js';
-import { checkPublished, parseMonthlyPage } from '../src/published.js';
+import { checkPublished, parseMonthlyPage, publishedState } from '../src/published.js';
 import { parseTime } from '../src/timetable-utils.js';
 
 const LA = 'America/Los_Angeles';
@@ -56,4 +56,13 @@ test('Iqamah before Athan and differing Athan times are reported as date ranges'
     { prayer: 'Asr', from: '2027-01-25', to: '2027-01-26' }, { prayer: 'Asr', from: '2027-01-28', to: '2027-01-28' }]);
   assert.deepEqual(result.mismatch, [{ prayer: 'Asr', from: '2027-01-24', to: '2027-01-24' }]);
   assert.deepEqual(checkPublished(days, [], '2027-01-29').early, []);
+});
+
+test('a published Iqamah is compared with ours, and before Athan matters most', () => {
+  assert.equal(publishedState({ athan: 890, iqamah: 900 }, 900), 'ok');
+  assert.equal(publishedState({ athan: 890, iqamah: 900 }, 905), 'different');
+  assert.equal(publishedState({ athan: 891, iqamah: 890 }, 905), 'early');
+  assert.equal(publishedState({ athan: 890 }, 905), 'ok');
+  assert.equal(publishedState({}, 905), 'ok');
+  assert.equal(publishedState({ athan: 890, iqamah: 900 }, null), 'ok');
 });
