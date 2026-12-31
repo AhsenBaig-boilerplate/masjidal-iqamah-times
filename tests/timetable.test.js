@@ -7,7 +7,7 @@ import { buildSchedule, dayOfWeek, groupWeeks, weekStartOf } from '../src/timeta
 const HEADER = 'Date,Fajr,Sunrise,Zuhr,Asr,Maghrib,Isha';
 const TIMES = '5:42 AM,6:53 AM,12:47 PM,4:08 PM,6:40 PM,7:51 PM';
 const prayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-const offsets = { Fajr: 20, Dhuhr: 0, Asr: 10, Maghrib: 10, Isha: 10 };
+const offsets = { Fajr: 20, Dhuhr: 15, Asr: 10, Maghrib: 10, Isha: 10 };
 const published = parseCSV(readFileSync(new URL('../salah_timings.csv', import.meta.url), 'utf8'));
 
 test('parseTime reads the formats spreadsheets produce', () => {
