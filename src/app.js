@@ -6,7 +6,7 @@ const [
   { clockChanges, dateInZone, daysBetween },
   { checkPublished },
   { parseCSV, parseTime, formatTime },
-  { buildSchedule, dayOfWeek, iqamahChanges },
+  { buildSchedule, dayOfWeek, iqamahChanges, weekStartOf },
   { ALL_MONTHS, createCSVUpload, createMonthPager, createNotice, createOffsetControls, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, monthKey, renderClockCard, renderTimetable },
 ] = await Promise.all([
   import(`./masjid-config.js${version}`),
@@ -271,6 +271,7 @@ function renderSection(schedule, today, focusId) {
   const entries = schedule.filter(e => shown.includes(monthKey(e.row.date)));
   const table = renderTimetable(entries, {
     prayers, columnOrder, today, formatTime, dayOfWeek,
+    isWeekStart: date => weekStartOf(date, localStorage.getItem('iqamahWeekStart') || 'Sunday') === date,
     published: comparing() ? masjidal.days : null,
     clockChangeDates: clockChanges(schedule[0].row.date, TIMEZONE, 6).map(c => c.date),
   });

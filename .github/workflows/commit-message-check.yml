@@ -3,7 +3,6 @@ name: Commit Message Check
 on:
   pull_request:
     branches:
-      - dev
       - main
 
 permissions:
