@@ -1,0 +1,23 @@
+name: Tests
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run tests
+        run: npm test
+
+      # Reports a problem with Masjidal's page without failing the pull request
+      - name: Check that Masjidal times can be read
+        run: node scripts/fetch-masjidal.js /tmp/masjidal_iqamah.json
