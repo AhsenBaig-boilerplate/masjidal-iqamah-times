@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clockChanges, dateInZone, daysBetween } from '../src/dst.js';
 import { checkPublished, parseMonthlyPage, publishedState } from '../src/published.js';
-import { parseTime } from '../src/timetable-utils.js';
+import { monthRange, parseTimings } from '../src/live.js';
+import { parseDate, parseTime } from '../src/timetable-utils.js';
 
 const LA = 'America/Los_Angeles';
 const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -65,4 +66,22 @@ test('a published Iqamah is compared with ours, and before Athan matters most', 
   assert.equal(publishedState({ athan: 890 }, 905), 'ok');
   assert.equal(publishedState({}, 905), 'ok');
   assert.equal(publishedState({ athan: 890, iqamah: 900 }, null), 'ok');
+});
+
+test('live times are read, and anything incomplete or unexpected is refused', () => {
+  const parsers = { parseDate, parseTime };
+  const day = d => ({
+    date: new Date(Date.UTC(2027, 1, d)).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
+    salah: { fajr: '5:45 AM', sunrise: '6:58 AM', zuhr: '12:11 PM', asr: '3:02 PM', maghrib: '5:24 PM', isha: '6:37 PM' },
+    iqamah: { fajr: '6:05 AM', zuhr: '12:25 PM', asr: 'N/A', maghrib: '5:34 PM', isha: '6:50 PM', jummah1: '12:30 PM' },
+  });
+  const timings = Array.from({ length: 28 }, (_, i) => day(i + 1));
+  const days = parseTimings({ data: { timings } }, '2027-02', parsers);
+  assert.equal(Object.keys(days).length, 28);
+  assert.deepEqual(days['2027-02-01'].Dhuhr, { athan: 731, iqamah: 745 });
+  assert.deepEqual(days['2027-02-28'].Asr, { athan: 902 });
+  assert.throws(() => parseTimings({ data: { timings: timings.slice(1) } }, '2027-02', parsers), /incomplete/);
+  assert.throws(() => parseTimings({ data: { timings } }, '2027-03', parsers), /unexpected date/);
+  assert.throws(() => parseTimings({ status: 'error' }, '2027-02', parsers), /without times/);
+  assert.deepEqual(monthRange('2028-02'), { start: '2028-02-01', end: '2028-02-29' });
 });
