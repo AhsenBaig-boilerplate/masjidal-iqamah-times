@@ -168,7 +168,66 @@ select {
   font-weight: 600;
 }
 
+/* --- Daylight saving card --- */
+.side-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+#clock-change {
+  width: 100%;
+  max-width: 400px;
+}
+.clock-card {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+}
+.clock-card h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.clock-card p {
+  margin: 0 0 8px;
+}
+.clock-date {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.clock-card table {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.clock-card caption {
+  color: var(--muted);
+  text-align: left;
+}
+.clock-card th,
+.clock-card td {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.clock-card .clock-next {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 /* --- Timetable --- */
+.compare-toggle {
+  display: block;
+  padding: 0 8px 12px;
+  text-align: center;
+}
+.timetable-section > .notice {
+  margin: 0 8px 12px;
+}
 .table-container {
   position: relative;
   max-height: 80vh;
@@ -219,6 +278,16 @@ select {
   z-index: 1;
   font-weight: 700;
 }
+.prayer-table tbody tr.month-row th {
+  background: var(--subhead);
+  text-align: left;
+}
+.prayer-table .month-row span {
+  position: sticky;
+  left: 10px;
+  font-size: 1rem;
+  font-weight: 700;
+}
 .prayer-table tbody tr:nth-child(even) td { background: var(--surface-alt); }
 .prayer-table tbody tr.friday-row td { background: var(--friday); }
 .prayer-table tbody tr.week-start td { border-top: 2px solid var(--line-strong); }
@@ -237,6 +306,14 @@ select {
   background: var(--today);
   color: var(--today-text);
   font-weight: 700;
+}
+.prayer-table tbody tr td.masjidal-cell {
+  font-weight: 600;
+}
+.prayer-table tbody tr td.masjidal-cell.too-early {
+  background: var(--error);
+  color: var(--text);
+  text-decoration: underline wavy #dc2626;
 }
 .offset-icon {
   cursor: help;

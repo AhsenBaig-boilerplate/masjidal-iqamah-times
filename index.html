@@ -6,7 +6,7 @@
   <title>Athan & Iqamah Timings Adjuster</title>
   <!-- Tailwind CSS via CDN for rapid prototyping -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="./style.css?v=20261231-1">
+  <link rel="stylesheet" href="./style.css?v=20261231-2">
   <!-- Masjidal timetable widget (fonts must load at page level; its shadow DOM can't load them itself) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,12 +26,15 @@
         type="prayer"
         api-key="msj_pk_xr5nH6zSlPbNz40PhGRQyo8uasrlSnzJ0njKURo1DzU">
       </masjidal-widget>
-      <masjidal-widget
-        async
-        widget-id="RfxLX5HXTn9Ql6cbvrV-p"
-        type="announcement"
-        api-key="msj_pk_xr5nH6zSlPbNz40PhGRQyo8uasrlSnzJ0njKURo1DzU">
-      </masjidal-widget>
+      <div class="side-column">
+        <masjidal-widget
+          async
+          widget-id="RfxLX5HXTn9Ql6cbvrV-p"
+          type="announcement"
+          api-key="msj_pk_xr5nH6zSlPbNz40PhGRQyo8uasrlSnzJ0njKURo1DzU">
+        </masjidal-widget>
+        <div id="clock-change"></div>
+      </div>
     </div>
     <div id="app" class="w-full max-w-7xl"></div>
   </div>
