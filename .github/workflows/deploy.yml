@@ -7,6 +7,8 @@ on:
   push:
     branches: [ main, dev ]
   workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * *' # daily, about 1-2 AM Pacific: refresh the Masjidal times
 
 permissions:
   contents: read
@@ -47,6 +49,11 @@ jobs:
             --exclude='.git' \
             --exclude='.github' \
             /tmp/dev-worktree/ staging/dev/
+
+          # Iqamah times published on Masjidal. If they cannot be read, keep the ones already live.
+          curl -fsS --max-time 20 -o /tmp/previous.json https://masjidal-iqamah-times.ahsenbaig.dev/masjidal_iqamah.json || true
+          node scripts/fetch-masjidal.js staging/masjidal_iqamah.json /tmp/previous.json
+          if [ -f staging/masjidal_iqamah.json ]; then cp staging/masjidal_iqamah.json staging/dev/; fi
 
           # CNAME for prod custom domain only
           echo "masjidal-iqamah-times.ahsenbaig.dev" > staging/CNAME

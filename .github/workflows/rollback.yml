@@ -1,3 +1,6 @@
+# Prepares a branch that restores the previous release. Open a pull request from it and merge that
+# to roll back: main is protected, so this workflow cannot push there, and a push made with
+# GITHUB_TOKEN would not start the Deploy workflow anyway. Merging the pull request does.
 name: Rollback Last Release
 
 on:
@@ -6,12 +9,17 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: rollback
+  cancel-in-progress: false
+
 jobs:
   rollback:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Configure git
@@ -27,19 +35,30 @@ jobs:
             echo "::error::At least two release tags are required to perform a rollback."
             exit 1
           fi
-          echo "current=${tags[0]}" >> $GITHUB_OUTPUT
-          echo "previous=${tags[1]}" >> $GITHUB_OUTPUT
+          echo "previous=${tags[1]}" >> "$GITHUB_OUTPUT"
           echo "Rolling back from ${tags[0]} to ${tags[1]}"
 
-      - name: Revert main to previous release
+      - name: Prepare rollback branch
+        env:
+          PREVIOUS: ${{ steps.tags.outputs.previous }}
+          BRANCH: rollback/${{ steps.tags.outputs.previous }}-${{ github.run_id }}-${{ github.run_attempt }}
+          COMPARE_URL: ${{ github.server_url }}/${{ github.repository }}/compare/main...
         run: |
-          prev="${{ steps.tags.outputs.previous }}"
-          git checkout main
-          git checkout "$prev" -- .
-          git add -A
+          git switch -c "$BRANCH"
+          # Clear the tree first, so files added since that release are removed too.
+          # .github stays as it is: GITHUB_TOKEN may not push workflow changes.
+          git rm -rq -- . ':!.github'
+          git checkout "refs/tags/$PREVIOUS" -- . ':!.github'
           if git diff --cached --quiet; then
-            echo "::notice::No file changes between current and $prev — nothing to commit."
-          else
-            git commit -m "revert: rollback to $prev"
-            git push origin main
+            echo "::notice::No file changes between main and $PREVIOUS, nothing to roll back."
+            exit 0
           fi
+          git commit -m "revert: rollback to $PREVIOUS"
+          git push origin "$BRANCH"
+          {
+            echo "### Rollback to $PREVIOUS is ready"
+            echo
+            echo "[Open the pull request](${COMPARE_URL}${BRANCH}?expand=1), check the changes, then merge it. Merging deploys to production."
+            echo
+            echo "This also restores the \`salah_timings.csv\` from $PREVIOUS. Check that no newer dates are lost."
+          } >> "$GITHUB_STEP_SUMMARY"
