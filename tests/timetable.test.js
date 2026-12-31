@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { formatTime, parseCSV, parseDate, parseTime } from '../src/timetable-utils.js';
 import { SEASONAL_RULES } from '../src/masjid-config.js';
-import { buildSchedule, dayOfWeek, groupWeeks, inSeason, iqamahChanges, weekStartOf } from '../src/timetable-calc.js';
+import { buildSchedule, dayOfWeek, groupWeeks, inSeason, iqamahChanges, weekStartOf, weeklyIqamah } from '../src/timetable-calc.js';
 
 const HEADER = 'Date,Fajr,Sunrise,Zuhr,Asr,Maghrib,Isha';
 const TIMES = '5:42 AM,6:53 AM,12:47 PM,4:08 PM,6:40 PM,7:51 PM';
@@ -175,4 +175,53 @@ test('index.html preloads exactly the modules in src', () => {
   const files = readdirSync(new URL('../src/', import.meta.url)).map(f => f.replace(/\.js$/, '')).sort();
   assert.deepEqual(listed, files);
   assert.ok(html.includes("version = 'dev';") && html.includes('?v=dev"'), 'deploy.yml stamps these');
+});
+
+test('weekly rounding picks the multiple of 5 closest to the target offset', () => {
+  const threshold = { neg: -2, pos: 3 };
+  const cases = [
+    // [first Athan, last Athan, offset, expected]
+    ['5:48 AM', '5:50 AM', 20, '6:10 AM'],
+    ['12:07 PM', '12:09 PM', 15, '12:25 PM'],
+    ['2:48 PM', '2:54 PM', 10, '3:00 PM'], // was 3:05, up to 17 minutes after Athan
+    ['6:23 PM', '6:28 PM', 10, '6:35 PM'], // was 6:40
+    ['5:01 AM', '5:09 AM', 20, '5:25 AM'], // was 5:30, 29 minutes after Athan
+    ['6:00 AM', '6:00 AM', 20, '6:20 AM'],
+    ['6:02 AM', '6:02 AM', 20, '6:20 AM'],
+    ['6:03 AM', '6:03 AM', 20, '6:25 AM'],
+  ];
+  for (const [first, last, offset, expected] of cases) {
+    const a = parseTime(first);
+    const z = parseTime(last);
+    for (const week of [[a, z], [z, a]]) { // Athan getting later or earlier makes no difference
+      assert.equal(formatTime(weeklyIqamah(week, { offset, threshold }).iqamah), expected, `${first} to ${last}`);
+    }
+  }
+});
+
+test('for every week, prayer and setting, no other multiple of 5 would be closer', () => {
+  let checked = 0;
+  for (const weekStart of ['Sunday', 'Monday', 'Saturday']) {
+    for (const week of groupWeeks(published.rows, weekStart)) {
+      for (const prayer of prayers) {
+        const athan = week.map(r => r[prayer]);
+        const [low, high] = [Math.min(...athan), Math.max(...athan)];
+        for (const offset of [0, 5, 10, 15, 20, 30]) {
+          for (const threshold of [{ neg: -2, pos: 3 }, { neg: -2, pos: 2 }, { neg: 0, pos: 5 }, { neg: -5, pos: 0 }]) {
+            const { iqamah, moved } = weeklyIqamah(athan, { offset, threshold });
+            const least = Math.min(offset, 5);
+            const overstep = slot => Math.max(0, slot - low - offset - threshold.pos, high + offset + threshold.neg - slot);
+            const label = `${week[0].date} ${prayer} +${offset}`;
+            assert.equal(iqamah % 5, 0, label);
+            assert.ok(iqamah - high >= least, `${label}: ${iqamah - high} min after the latest Athan`);
+            assert.equal(moved, false, label);
+            assert.ok(overstep(iqamah) <= overstep(iqamah + 5), label);
+            if (iqamah - 5 - high >= least) assert.ok(overstep(iqamah) <= overstep(iqamah - 5), label);
+            checked++;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(checked > 30000);
 });
