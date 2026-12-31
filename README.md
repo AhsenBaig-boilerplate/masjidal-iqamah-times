@@ -1,10 +1,12 @@
-# Athan & Iqamah Timetable (Tailwind)
+# Athan & Iqamah Timetable
 
-This is a static browser-based timetable app styled with Tailwind CSS. All table and UI styling uses Tailwind utility classes. Ready for easy migration to Next.js or other frameworks.
+A static, browser-based timetable for adjusting Iqamah times. No build step and no dependencies.
 
 ## Features
 - Responsive, accessible timetable UI
-- Light/dark mode support (via Tailwind)
+- Light/dark mode support
+- Seasonal Iqamah times for part of the year
+- Download of the dates on which Iqamah changes, for entering on Masjidal
 - Browse the timetable month by month, including past months
 - Two months at a time by default, with one month and all months as options
 - Daylight saving card showing the next clock change and how Athan times shift
@@ -13,7 +15,7 @@ This is a static browser-based timetable app styled with Tailwind CSS. All table
 - Modern, maintainable code structure
 
 ## Quick Start
-1. Serve the folder and open it in your browser (Tailwind loaded via CDN)
+1. Serve the folder and open it in your browser
 2. All logic is in `/src/app.js` and related modules
 3. Run the tests with `npm test` (Node 22 or later, nothing to install)
 
@@ -31,11 +33,8 @@ The Deploy workflow reads the masjid's monthly page on Masjidal and publishes it
 
 GitHub pauses scheduled workflows in public repositories after 60 days without activity. If the times stop updating, re-enable Deploy in the Actions tab.
 
-## Migrating to Next.js
-- Move `/src` contents to your Next.js `pages` or `app` directory
-- Install Tailwind via npm and configure `tailwind.config.js`
-- Replace CDN with `@tailwind` imports in your CSS
+### Alerts
+After each deploy and daily check, problems are reported in one GitHub issue labelled `masjidal-alert`: an Iqamah published before Athan, or times that have not updated for more than 2 days. The issue is updated when the problems change and closed when they are fixed.
 
----
-
-**For development, use the CDN. For production, use Tailwind CLI or PostCSS for optimal performance.**
+## Defaults for every visitor
+Changes made in the page are saved on that device only. To change them for everyone, edit `SEASONAL_RULES` and `DAILY_PRAYERS` in `src/masjid-config.js`, or `defaultOffsets` in `src/app.js`.

@@ -1,13 +1,13 @@
-// index.html loads this file with ?v=<version>. Pass it on, so a deploy can never pair a new app.js
-// with older cached modules.
+// index.html loads this file with ?v=<version>, set per deploy. Pass it on, so a new app.js can never
+// be paired with older cached modules.
 const version = new URL(import.meta.url).search;
 const [
-  { DAILY_PRAYERS, TIMEZONE },
+  { DAILY_PRAYERS, SEASONAL_RULES, TIMEZONE },
   { clockChanges, dateInZone, daysBetween },
   { checkPublished },
   { parseCSV, parseTime, formatTime },
-  { buildSchedule, dayOfWeek },
-  { ALL_MONTHS, createCSVUpload, createMonthPager, createNotice, createOffsetControls, createWeekStartSelector, dateLabel, monthKey, renderClockCard, renderTimetable },
+  { buildSchedule, dayOfWeek, iqamahChanges },
+  { ALL_MONTHS, createCSVUpload, createMonthPager, createNotice, createOffsetControls, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, monthKey, renderClockCard, renderTimetable },
 ] = await Promise.all([
   import(`./masjid-config.js${version}`),
   import(`./dst.js${version}`),
@@ -222,6 +222,25 @@ function compareToggle() {
   return label;
 }
 
+// Masjidal keeps using the last Iqamah entered until the next one, so the file lists only the dates
+// on which a time changes. Prayers that follow Athan daily are left out: Masjidal does those itself.
+function exportButton(entries, today) {
+  const exported = prayers.filter(p => !DAILY_PRAYERS.includes(p));
+  const changes = iqamahChanges(entries, exported, today);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'export-button';
+  button.textContent = 'Download Iqamah changes';
+  button.title = 'CSV of the dates on which Iqamah changes, from today to the last month shown';
+  button.disabled = !changes.length;
+  button.addEventListener('click', () => {
+    const usDate = date => `${date.slice(5, 7)}/${date.slice(8)}/${date.slice(0, 4)}`;
+    const lines = [['Date', ...exported], ...changes.map(c => [usDate(c.date), ...exported.map(p => formatTime(c.times[p]))])];
+    downloadFile(`iqamah-changes-${changes[0].date}.csv`, `${lines.map(l => l.join(',')).join('\r\n')}\r\n`);
+  });
+  return button;
+}
+
 function renderClock(rows, today) {
   const [next, following] = clockChanges(today, TIMEZONE);
   const index = next ? rows.findIndex(r => r.date === next.date) : -1;
@@ -233,6 +252,7 @@ function renderClock(rows, today) {
 
 // --- Rendering ---
 const VIEW_KEY = 'monthView';
+const SEASONS_KEY = 'seasonalRules';
 const section = document.createElement('section');
 section.className = 'timetable-section';
 document.getElementById('app-container').append(section);
@@ -248,7 +268,8 @@ function renderSection(schedule, today, focusId) {
   }
   const start = months.indexOf(selectedMonth);
   const shown = view === ALL_MONTHS ? months : months.slice(start, start + Number(view));
-  const table = renderTimetable(schedule.filter(e => shown.includes(monthKey(e.row.date))), {
+  const entries = schedule.filter(e => shown.includes(monthKey(e.row.date)));
+  const table = renderTimetable(entries, {
     prayers, columnOrder, today, formatTime, dayOfWeek,
     published: comparing() ? masjidal.days : null,
     clockChangeDates: clockChanges(schedule[0].row.date, TIMEZONE, 6).map(c => c.date),
@@ -262,6 +283,7 @@ function renderSection(schedule, today, focusId) {
       renderSection(schedule, today, id);
     }),
     ...(masjidal ? [compareToggle()] : []),
+    exportButton(entries, today),
     ...masjidalNotices(schedule.map(e => e.row), today),
     table,
   );
@@ -297,6 +319,12 @@ function render() {
     (prayer, value) => saveAndRender('staticIqamahOverrides', { ...overrides, [prayer]: value }),
     (prayer, neg, pos) => saveAndRender('iqamahPrayerThresholds', { ...thresholds, [prayer]: { neg, pos } }),
     { parseTime, formatTime, dailyPrayers: DAILY_PRAYERS });
+  const ownSeasons = readJSON(SEASONS_KEY, null);
+  const seasonalRules = Array.isArray(ownSeasons) ? ownSeasons : SEASONAL_RULES;
+  createSeasonalRules(app, prayers, seasonalRules,
+    rules => saveAndRender(SEASONS_KEY, rules),
+    Array.isArray(ownSeasons) ? () => { localStorage.removeItem(SEASONS_KEY); render(); } : null,
+    { parseTime, formatTime });
 
   renderClock(source.rows, today);
   if (!source.rows.length) {
@@ -306,8 +334,9 @@ function render() {
   const fixedTimes = Object.fromEntries(prayers
     .filter(prayer => overrides[prayer]?.useFixed)
     .map(prayer => [prayer, parseTime(overrides[prayer].all)]));
-  const schedule = buildSchedule(source.rows, { prayers, weekStart, offsets, thresholds, fixedTimes, daily: DAILY_PRAYERS });
-  window.debugLog('[SCHEDULE]', { weekStart, offsets, thresholds, overrides, schedule });
+  const seasons = seasonalRules.map(rule => ({ ...rule, minutes: parseTime(rule.time) }));
+  const schedule = buildSchedule(source.rows, { prayers, weekStart, offsets, thresholds, fixedTimes, daily: DAILY_PRAYERS, seasons });
+  window.debugLog('[SCHEDULE]', { weekStart, offsets, thresholds, overrides, seasons, schedule });
   renderSection(schedule, today);
 }
 
