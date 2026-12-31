@@ -8,7 +8,7 @@ const [
   { fetchLive },
   { parseCSV, parseDate, parseTime, formatTime },
   { buildSchedule, dayOfWeek, iqamahChanges, weekStartOf },
-  { ALL_MONTHS, createCSVUpload, createMasjidalLegend, createMonthPager, createNotice, createOffsetControls, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, monthKey, renderClockCard, renderTimetable },
+  { ALL_MONTHS, createCSVUpload, createMasjidalLegend, createMonthPager, createNotice, createOffsetControls, createOffsetLegend, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, monthKey, renderClockCard, renderTimetable },
 ] = await Promise.all([
   import(`./masjid-config.js${version}`),
   import(`./dst.js${version}`),
@@ -308,6 +308,7 @@ function renderSection(schedule, today, focusId) {
     published: comparing() ? masjidal.days : null,
     clockChangeDates: clockChanges(schedule[0].row.date, TIMEZONE, 6).map(c => c.date),
   });
+  const offsetLegend = createOffsetLegend(entries, prayers);
   section.replaceChildren(
     createMonthPager(months, selectedMonth, todayMonth, view, (month, id) => {
       selectedMonth = month;
@@ -320,6 +321,7 @@ function renderSection(schedule, today, focusId) {
     ...(comparing() ? [createMasjidalLegend()] : []),
     exportButton(entries, today),
     ...masjidalNotices(schedule.map(e => e.row), today),
+    ...(offsetLegend ? [offsetLegend] : []),
     table,
   );
 

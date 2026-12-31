@@ -59,8 +59,17 @@ export function createMonthPager(months, selected, todayMonth, view, onSelect, o
 		viewSelect);
 }
 
-function offsetFeedback(p) {
-	if (p.season === 'used') return { icon: '📅', title: 'Set by a seasonal time.' };
+/** Icons in the Offset column, with the wording the key gives each one. */
+export const OFFSET_ICONS = {
+	'✅': 'In range',
+	'⬅️': 'Below range',
+	'➡️': 'Above range',
+	'📌': 'Seasonal time',
+	'⚠️': 'Set time is before Athan',
+};
+
+export function offsetFeedback(p) {
+	if (p.season === 'used') return { icon: '📌', title: 'Set by a seasonal time.' };
 	if (p.season === 'skipped') {
 		return { icon: '⚠️', title: 'The seasonal time falls before Athan on this day, so the usual time is used.' };
 	}
@@ -195,6 +204,16 @@ export function renderClockCard(target, { next, following, days, shift }) {
 			el('thead', {}, el('tr', {}, ...['Prayer', 'Day before', 'From that day'].map(h => el('th', { scope: 'col' }, h)))),
 			el('tbody', {}, ...shift.map(s => el('tr', {}, el('th', { scope: 'row' }, s.prayer), el('td', {}, s.before), el('td', {}, s.after))))) : null,
 		following ? el('p', { class: 'clock-next' }, `After that, clocks go ${direction(following)} on ${dateLabel(following.date)}.`) : null));
+}
+
+/** What the icons in the Offset column mean, for the ones on show. */
+export function createOffsetLegend(entries, prayers) {
+	const shown = new Set(entries.flatMap(entry => prayers
+		.filter(prayer => entry.prayers[prayer].offset !== null)
+		.map(prayer => offsetFeedback(entry.prayers[prayer])?.icon)));
+	const items = Object.entries(OFFSET_ICONS).filter(([icon]) => shown.has(icon));
+	if (!items.length) return null;
+	return el('p', { class: 'legend' }, 'Offset:', ...items.map(([icon, label]) => el('span', {}, `${icon} ${label}`)));
 }
 
 /** What the colours in the Masjidal column mean. */
