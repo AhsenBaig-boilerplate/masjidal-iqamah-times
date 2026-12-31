@@ -20,3 +20,6 @@ jobs:
       # Reports a problem with Masjidal's page without failing the pull request
       - name: Check that Masjidal times can be read
         run: node scripts/fetch-masjidal.js /tmp/masjidal_iqamah.json
+
+      - name: Check that live Masjidal times can be read from the site
+        run: node scripts/check-live.js

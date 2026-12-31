@@ -5,13 +5,15 @@ const [
   { DAILY_PRAYERS, SEASONAL_RULES, TIMEZONE },
   { clockChanges, dateInZone, daysBetween },
   { checkPublished, publishedState },
-  { parseCSV, parseTime, formatTime },
+  { fetchLive },
+  { parseCSV, parseDate, parseTime, formatTime },
   { buildSchedule, dayOfWeek, iqamahChanges, weekStartOf },
   { ALL_MONTHS, createCSVUpload, createMasjidalLegend, createMonthPager, createNotice, createOffsetControls, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, monthKey, renderClockCard, renderTimetable },
 ] = await Promise.all([
   import(`./masjid-config.js${version}`),
   import(`./dst.js${version}`),
   import(`./published.js${version}`),
+  import(`./live.js${version}`),
   import(`./timetable-utils.js${version}`),
   import(`./timetable-calc.js${version}`),
   import(`./timetable-layout.js${version}`),
@@ -114,8 +116,8 @@ function loadUpload() {
   }
 }
 
-// Iqamah times published on Masjidal, refreshed on every deploy and once a day (see deploy.yml).
-// The file only exists on the deployed site; without it the page simply leaves the comparison out.
+// Daily copy of the Iqamah times published on Masjidal (see deploy.yml), shown straight away and then
+// brought up to date by refreshFromMasjidal. The file only exists on the deployed site.
 async function loadMasjidal() {
   try {
     const res = await fetch('./masjidal_iqamah.json', { cache: 'no-cache' });
@@ -125,7 +127,8 @@ async function loadMasjidal() {
   } catch { return null; }
 }
 
-const [published, masjidal] = await Promise.all([loadPublished(), loadMasjidal()]);
+const [published, savedMasjidal] = await Promise.all([loadPublished(), loadMasjidal()]);
+let masjidal = savedMasjidal;
 let upload = loadUpload();
 let uploadError = null;
 let selectedMonth = null;
@@ -182,6 +185,23 @@ function sourceNotices(source, today) {
   return notices;
 }
 
+// Read this month and the next from Masjidal itself, so a page refresh always shows the latest. If
+// that fails, the daily copy stays.
+async function refreshFromMasjidal() {
+  const apiKey = document.querySelector('masjidal-widget[api-key]')?.getAttribute('api-key');
+  if (!apiKey) return;
+  const month = monthKey(dateInZone(new Date(), TIMEZONE));
+  const [year, number] = month.split('-').map(Number);
+  const nextMonth = new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 7);
+  try {
+    const { days } = await fetchLive([month, nextMonth], apiKey, { parseDate, parseTime });
+    masjidal = { fetchedAt: new Date().toISOString(), live: true, days: { ...masjidal?.days, ...days } };
+    redrawSection();
+  } catch (e) {
+    console.warn('Live Masjidal times could not be read, showing the daily copy.', e);
+  }
+}
+
 const STALE_AFTER_DAYS = 3;
 const COMPARE_KEY = 'compareMasjidal';
 const comparing = () => Boolean(masjidal) && localStorage.getItem(COMPARE_KEY) !== 'false';
@@ -218,7 +238,11 @@ function compareToggle() {
     saveAndRender(COMPARE_KEY, String(input.checked));
     document.getElementById('compare-masjidal').focus({ preventScroll: true });
   });
-  label.append(input, ` Show Iqamah published on Masjidal (updated ${dateLabel(dateInZone(new Date(masjidal.fetchedAt), TIMEZONE))})`);
+  const fetched = new Date(masjidal.fetchedAt);
+  const age = masjidal.live
+    ? `live, checked at ${fetched.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
+    : `updated ${dateLabel(dateInZone(fetched, TIMEZONE))}`;
+  label.append(input, ` Show Iqamah published on Masjidal (${age})`);
   return label;
 }
 
@@ -257,7 +281,16 @@ const section = document.createElement('section');
 section.className = 'timetable-section';
 document.getElementById('app-container').append(section);
 
+// Redraw the timetable where it is, keeping the scroll position and focus
+let redrawSection = () => {};
+
 function renderSection(schedule, today, focusId) {
+  redrawSection = () => {
+    const { scrollLeft, scrollTop } = section.querySelector('.table-container'); // lost once redrawn
+    const focused = section.contains(document.activeElement) ? document.activeElement.id : null;
+    renderSection(schedule, today, focused);
+    section.querySelector('.table-container').scrollTo(scrollLeft, scrollTop);
+  };
   const months = [...new Set(schedule.map(e => monthKey(e.row.date)))];
   const todayMonth = monthKey(today);
   const saved = localStorage.getItem(VIEW_KEY);
@@ -343,3 +376,4 @@ function render() {
 }
 
 render();
+refreshFromMasjidal();
