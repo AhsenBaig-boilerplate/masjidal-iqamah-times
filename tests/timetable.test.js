@@ -177,15 +177,15 @@ test('index.html preloads exactly the modules in src', () => {
   assert.ok(html.includes("version = 'dev';") && html.includes('?v=dev"'), 'deploy.yml stamps these');
 });
 
-test('weekly rounding picks the multiple of 5 closest to the target offset', () => {
+test('weekly rounding never goes below the Early limit, then stays as close to the offset as it can', () => {
   const threshold = { neg: -2, pos: 3 };
   const cases = [
     // [first Athan, last Athan, offset, expected]
     ['5:48 AM', '5:50 AM', 20, '6:10 AM'],
     ['12:07 PM', '12:09 PM', 15, '12:25 PM'],
-    ['2:48 PM', '2:54 PM', 10, '3:00 PM'], // was 3:05, up to 17 minutes after Athan
-    ['6:23 PM', '6:28 PM', 10, '6:35 PM'], // was 6:40
-    ['5:01 AM', '5:09 AM', 20, '5:25 AM'], // was 5:30, 29 minutes after Athan
+    ['2:48 PM', '2:54 PM', 10, '3:05 PM'], // 3:00 would be 6 minutes after Athan on the last day
+    ['6:23 PM', '6:28 PM', 10, '6:40 PM'], // 6:35 would be 7 minutes
+    ['5:01 AM', '5:09 AM', 20, '5:30 AM'], // 5:25 would be 16 minutes
     ['6:00 AM', '6:00 AM', 20, '6:20 AM'],
     ['6:02 AM', '6:02 AM', 20, '6:20 AM'],
     ['6:03 AM', '6:03 AM', 20, '6:25 AM'],
@@ -199,7 +199,7 @@ test('weekly rounding picks the multiple of 5 closest to the target offset', () 
   }
 });
 
-test('for every week, prayer and setting, no other multiple of 5 would be closer', () => {
+test('for every week, prayer and setting, Early holds and no allowed multiple of 5 oversteps Late less', () => {
   let checked = 0;
   for (const weekStart of ['Sunday', 'Monday', 'Saturday']) {
     for (const week of groupWeeks(published.rows, weekStart)) {
@@ -209,8 +209,8 @@ test('for every week, prayer and setting, no other multiple of 5 would be closer
         for (const offset of [0, 5, 10, 15, 20, 30]) {
           for (const threshold of [{ neg: -2, pos: 3 }, { neg: -2, pos: 2 }, { neg: 0, pos: 5 }, { neg: -5, pos: 0 }]) {
             const { iqamah, moved } = weeklyIqamah(athan, { offset, threshold });
-            const least = Math.min(offset, 5);
-            const overstep = slot => Math.max(0, slot - low - offset - threshold.pos, high + offset + threshold.neg - slot);
+            const least = Math.max(offset + threshold.neg, Math.min(offset, 5));
+            const overstep = slot => Math.max(0, slot - low - offset - threshold.pos);
             const label = `${week[0].date} ${prayer} +${offset}`;
             assert.equal(iqamah % 5, 0, label);
             assert.ok(iqamah - high >= least, `${label}: ${iqamah - high} min after the latest Athan`);
