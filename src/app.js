@@ -2,7 +2,7 @@
 // with older cached modules.
 const version = new URL(import.meta.url).search;
 const [
-  { TIMEZONE },
+  { DAILY_PRAYERS, TIMEZONE },
   { clockChanges, dateInZone, daysBetween },
   { checkPublished },
   { parseCSV, parseTime, formatTime },
@@ -296,7 +296,7 @@ function render() {
     (prayer, value) => saveAndRender('iqamahPrayerOffsets', { ...offsets, [prayer]: value }),
     (prayer, value) => saveAndRender('staticIqamahOverrides', { ...overrides, [prayer]: value }),
     (prayer, neg, pos) => saveAndRender('iqamahPrayerThresholds', { ...thresholds, [prayer]: { neg, pos } }),
-    { parseTime, formatTime });
+    { parseTime, formatTime, dailyPrayers: DAILY_PRAYERS });
 
   renderClock(source.rows, today);
   if (!source.rows.length) {
@@ -306,7 +306,7 @@ function render() {
   const fixedTimes = Object.fromEntries(prayers
     .filter(prayer => overrides[prayer]?.useFixed)
     .map(prayer => [prayer, parseTime(overrides[prayer].all)]));
-  const schedule = buildSchedule(source.rows, { prayers, weekStart, offsets, thresholds, fixedTimes });
+  const schedule = buildSchedule(source.rows, { prayers, weekStart, offsets, thresholds, fixedTimes, daily: DAILY_PRAYERS });
   window.debugLog('[SCHEDULE]', { weekStart, offsets, thresholds, overrides, schedule });
   renderSection(schedule, today);
 }

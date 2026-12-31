@@ -108,6 +108,9 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 		});
 	};
 	const spans = spansBy(group);
+	// One cell a week, except where Iqamah follows each day's Athan
+	const iqamahSpans = Object.fromEntries(prayers.map(prayer => [prayer,
+		spansBy(entry => `${group(entry)} ${entry.prayers[prayer].iqamah}`)]));
 	// Masjidal can change its Iqamah on any day, so merge only days that share a time. A time that
 	// falls before Athan starts its own cell, so the warning covers exactly the days affected.
 	const publishedDay = (entry, prayer) => published?.[entry.row.date]?.[prayer] ?? {};
@@ -136,7 +139,7 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 		for (const prayer of prayers) {
 			const p = entry.prayers[prayer];
 			columnsFor[prayer].forEach((column, j, all) => {
-				const span = column === 'Iqamah' ? spans[i] : column === 'Masjidal' ? publishedSpans[prayer][i] : 1;
+				const span = column === 'Iqamah' ? iqamahSpans[prayer][i] : column === 'Masjidal' ? publishedSpans[prayer][i] : 1;
 				if (span === 0) return; // covered by the merged cell above
 				const td = el('td', { class: `${column.toLowerCase()}-cell${j === all.length - 1 ? ' block-end' : ''}` });
 				if (span > 1) td.rowSpan = span;
@@ -202,7 +205,7 @@ export function createWeekStartSelector(app, weekStart, onChange) {
 	app.append(el('div', { class: 'week-start-ui' }, el('label', { for: 'week-start' }, el('b', {}, 'Week starts on: ')), select));
 }
 
-export function createOffsetControls(app, prayers, prayerOffsets, staticIqamahOverrides, prayerThresholds, onOffsetChange, onFixedChange, onThresholdChange, { parseTime, formatTime }) {
+export function createOffsetControls(app, prayers, prayerOffsets, staticIqamahOverrides, prayerThresholds, onOffsetChange, onFixedChange, onThresholdChange, { parseTime, formatTime, dailyPrayers = [] }) {
 	const offsetControls = document.createElement("div");
 	offsetControls.innerHTML = `<b>Set Iqamah Method:</b>`;
 	
@@ -228,7 +231,7 @@ export function createOffsetControls(app, prayers, prayerOffsets, staticIqamahOv
 		methodToggle.style.gap = '10px';
 		methodToggle.style.cursor = 'pointer';
 		methodToggle.innerHTML = `
-			<span style="font-weight:500;">${staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"] ? "Fixed Time" : "Offset from Athan"}</span>
+			<span style="font-weight:500;">${staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"] ? "Fixed Time" : dailyPrayers.includes(prayer) ? "Daily offset" : "Offset from Athan"}</span>
 			<input type="checkbox" class="toggle-input" role="switch" aria-label="${prayer}: use a fixed time" ${staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"] ? "checked" : ""}>
 			<span class="toggle-slider ${staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"] ? 'active' : ''}"></span>
 		`;
@@ -324,7 +327,8 @@ export function createOffsetControls(app, prayers, prayerOffsets, staticIqamahOv
 		
 		const thresholdWrapper = document.createElement('div');
 		thresholdWrapper.className = 'threshold-wrapper';
-		if (staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"]) {
+		// Thresholds only steer the weekly rounding
+		if (staticIqamahOverrides[prayer]?.useFixed || dailyPrayers.includes(prayer)) {
 			thresholdWrapper.classList.add('disabled');
 		}
 		

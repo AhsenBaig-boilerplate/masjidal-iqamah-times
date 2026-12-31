@@ -110,6 +110,17 @@ for (const weekStart of ['Sunday', 'Monday', 'Saturday']) {
   });
 }
 
+test('a daily prayer keeps its exact offset, unless it has a fixed time', () => {
+  const config = { prayers, weekStart: 'Sunday', offsets, daily: ['Maghrib'] };
+  const schedule = buildSchedule(published.rows, config);
+  for (const { row, prayers: p } of schedule) assert.equal(p.Maghrib.iqamah, row.Maghrib + 10, row.date);
+  const today = schedule.find(e => e.row.date === '2026-12-31').prayers;
+  assert.equal(formatTime(today.Maghrib.iqamah), '5:02 PM');
+  assert.equal(formatTime(today.Dhuhr.iqamah), '12:15 PM');
+  const fixed = buildSchedule(published.rows, { ...config, fixedTimes: { Maghrib: 21 * 60 } });
+  assert.ok(fixed.every(e => e.prayers.Maghrib.iqamah === 21 * 60));
+});
+
 test('missing times stay blank instead of being invented', () => {
   const { rows } = parseCSV(`${HEADER}\n10/01/2026,,6:53 AM,12:47 PM,4:08 PM,6:40 PM,7:51 PM`);
   const [entry] = buildSchedule(rows, { prayers, weekStart: 'Sunday', offsets });
