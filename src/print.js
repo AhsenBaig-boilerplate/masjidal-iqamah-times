@@ -9,7 +9,7 @@ const [
   { PRAYERS: prayers },
   { dailyOffsets, fetchMasjidal, fromLink, isUploadActive, loadDailyCopy, loadPublished, loadUpload, masjid, masjidalError, rowsFromDays, scheduleFor, settingsLink, today: masjidToday },
   { arch, banner, lattice, moon, nightSky, rosette, starColumn },
-  { addDays, expectedRamadan, followingAthan, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear },
+  { addDays, expectedRamadan, followingAthan, jumuahOnFridays, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear },
   { copyText, createNotice, dateLabel, el, monthKey, monthLabel },
   { formatTime, parseDate },
 ] = await Promise.all([
@@ -84,7 +84,9 @@ const daily = Object.keys(dailyOffsets());
 const linesFor = dates => printLines(dates, { schedule, published: masjidal?.days, source: sourceOf(), prayers, daily });
 const range = (from, count) => Array.from({ length: count }, (_, i) => addDays(from, i));
 const contact = () => [masjid.website, masjid.address, masjid.phone].filter(Boolean).join('  ·  ');
-const jumuah = dates => jumuahPeriods(dates, masjidal?.days)
+const clockIn = dates => clockChanges(addDays(dates[0], -1), masjid.timeZone).find(c => dates.includes(c.date));
+const fridays = dates => jumuahOnFridays(dates, masjidal?.days, clockIn(dates)?.date);
+const jumuah = dates => jumuahPeriods(fridays(dates).times)
   .map(({ from, times }, i) => `${times.map(formatTime).join(' and ')}${i ? ` from ${shortDate(from)}` : ''}`).join('; ');
 const iqamahCell = (line, prayer) => el('td', { class: `iqamah${line.changed.includes(prayer) ? ' changed' : ''}` }, time(line.iqamah[prayer]));
 const facts = items => el('dl', { class: 'facts' }, ...items.filter(([, value]) => value).map(([name, value]) => el('div', {}, el('dt', {}, name), el('dd', {}, value))));
@@ -116,11 +118,12 @@ const shownIqamah = () => (choice.sheet === 'ramadan' && choice.times === 'athan
 
 // Each column: heading, the line under it, and the cell for a day
 function ramadanColumns(lines) {
+  const jumuahTimes = fridays(lines.map(l => l.date)).times;
   const write = choice.times === 'athan' ? fullTime : time; // every prayer's Iqamah leaves no room for AM and PM
   const athan = (prayer, attrs) => l => el('td', attrs, write(l.row?.[prayer]));
   const iqamah = prayer => l => iqamahCell(l, prayer);
   const jumuahOr = cell => l => { // Jumuah takes the place of Dhuhr on Fridays
-    const [first] = weekday(l.date) === 'Fri' ? masjidal?.days[l.date]?.Jumuah ?? [] : [];
+    const [first] = jumuahTimes[l.date] ?? [];
     return Number.isFinite(first) ? el('td', { class: 'jumuah' }, write(first)) : cell(l);
   };
   const suhoor = ['Suhoor', 'ends', l => el('td', { class: 'fast' }, write(l.row?.Fajr - choice.suhoor)), 'fast'];
@@ -151,7 +154,7 @@ function ramadanSheet() {
   const lines = linesFor(dates).map(l => ({ ...l, changed: l.changed.filter(p => shownIqamah().includes(p)) }));
   const columns = ramadanColumns(lines);
   const friday = jumuah(dates);
-  const clock = clockChanges(addDays(dates[0], -1), masjid.timeZone).find(c => dates.includes(c.date));
+  const clock = clockIn(dates);
   const ornament = choice.design === 'stars' ? rosette : choice.design === 'simple' ? moon : null;
   const sheet = el('article', { class: `sheet ramadan ${choice.design} ${choice.ink}` },
     ...art[choice.design]().map(draws),
@@ -194,6 +197,11 @@ function notices(lines) {
   if (found.noAthan.length) out.push(createNotice('warning', `No times yet for ${spans(found.noAthan)}.${masjid.guest ? ' Masjidal shares this month and the next, so come back closer to the date.' : ''}`));
   if (found.noIqamah.length) out.push(createNotice('warning', `No Iqamah ${theirs ? 'on Masjidal ' : ''}for some prayers on ${spans(found.noIqamah)}.`));
   if (found.early.length) out.push(createNotice('error', `Iqamah is before Athan on ${spans(found.early)}. Correct it ${theirs ? 'on Masjidal' : 'in the settings'} before printing.`));
+  if (choice.sheet === 'ramadan' && masjidal) {
+    const { repeated, missing } = fridays(lines.map(l => l.date));
+    if (repeated.length) out.push(createNotice('warning', `Masjidal does not share Jumuah for ${spans(repeated)} yet, so the last known time is repeated. Check it before printing.`));
+    if (missing.length) out.push(createNotice('warning', `No Jumuah time yet for ${spans(missing)}, so the Dhuhr column shows Dhuhr on those Fridays.`));
+  }
   if (theirs && masjidal) {
     const read = new Date(masjidal.fetchedAt);
     out.push(createNotice('info', `Iqamah comes from Masjidal, read ${masjidal.live ? 'just now' : `on ${read.toLocaleDateString('en-US')}`}.`));
