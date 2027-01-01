@@ -20,12 +20,14 @@ function offsetMinutes(date, timeZone) {
 /** Clock changes on or after fromDate: [{ date, minutes }], where +60 means clocks go forward an hour. */
 export function clockChanges(fromDate, timeZone, count = 2) {
   const changes = [];
-  // 20:00 UTC falls on the same calendar day, well after any change, throughout the Americas
-  let time = Date.parse(`${fromDate}T20:00:00Z`);
+  // 20:00 UTC is after any change on the date it falls on, in every zone that has them. East of
+  // Europe that is already the next date, so start a day early and drop anything before fromDate.
+  let time = Date.parse(`${fromDate}T20:00:00Z`) - DAY_MS;
   let previous = offsetMinutes(new Date(time - DAY_MS), timeZone);
   for (let i = 0; i < 800 && changes.length < count; i++, time += DAY_MS) {
     const offset = offsetMinutes(new Date(time), timeZone);
-    if (offset !== previous) changes.push({ date: dateInZone(new Date(time), timeZone), minutes: offset - previous });
+    const date = dateInZone(new Date(time), timeZone);
+    if (offset !== previous && date >= fromDate) changes.push({ date, minutes: offset - previous });
     previous = offset;
   }
   return changes;
