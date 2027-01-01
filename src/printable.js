@@ -80,6 +80,12 @@ export function jumuahOnFridays(dates, published, clockChange = null) {
   return result;
 }
 
+/** Times typed on the page, "12:30 PM, 1:10 PM", as minutes; null if any part is not a time. */
+export function readTimes(text, prayer, parseTime) {
+  const times = text.split(/,|&|\band\b/).map(s => s.trim()).filter(Boolean).map(s => parseTime(s, prayer));
+  return times.length && times.every(Number.isFinite) ? times : null;
+}
+
 /** The same as periods: [{ from: date, times }], with an entry for each change. */
 export function jumuahPeriods(times) {
   const periods = [];

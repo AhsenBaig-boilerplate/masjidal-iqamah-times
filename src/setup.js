@@ -2,12 +2,12 @@
 // Nothing is stored or sent anywhere but Masjidal; the link holds everything.
 const version = new URL(import.meta.url).search;
 const [
-  { DEFAULT_OFFSETS },
+  { DAILY_PRAYERS, DEFAULT_OFFSETS, ROUND_TO },
   { dateInZone },
   { fetchLive },
-  { PRAYERS: prayers, WEEK_STARTS, isTimeZone, keyProblem, readLink, writeLink },
+  { CONTACT, PRAYERS: prayers, ROUNDINGS, WEEK_STARTS, WORDS, isTimeZone, keyProblem, readLink, writeLink },
   { masjidalError },
-  { copyText, createNotice, el },
+  { copyText, createDailyPicker, createNotice, el },
   { formatTime, parseDate, parseTime },
 ] = await Promise.all([
   import(`./masjid-config.js${version}`),
@@ -21,7 +21,7 @@ const [
 ]);
 
 const { settings: given } = readLink(location.search, location.hash);
-const start = given?.guest ? given : { offsets: DEFAULT_OFFSETS, thresholds: {}, overrides: {}, weekStart: 'Sunday', seasons: [] };
+const start = given?.guest ? given : { offsets: DEFAULT_OFFSETS, thresholds: {}, overrides: {}, weekStart: 'Sunday', seasons: [], daily: DAILY_PRAYERS, round: ROUND_TO, words: {} };
 const inputs = {};
 function field(id, label, value, props = {}, hint = null) {
   inputs[id] = el('input', { id, ...props });
@@ -32,6 +32,12 @@ function field(id, label, value, props = {}, hint = null) {
 const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
 const week = el('select', { id: 'week' }, ...WEEK_STARTS.map(d => el('option', { value: d }, d)));
 week.value = start.weekStart;
+const rounding = el('select', { id: 'rounding' }, ...ROUNDINGS.map(n => el('option', { value: n }, `${n} minutes`)));
+rounding.value = String(start.round);
+let { daily } = start;
+const dailyBox = el('div');
+const drawDaily = () => dailyBox.replaceChildren(createDailyPicker(prayers, daily, value => { daily = value; drawDaily(); }));
+drawDaily();
 
 const input24 = text => {
   const minutes = parseTime(text);
@@ -64,6 +70,10 @@ const readForm = () => ({
   thresholds: Object.fromEntries(prayers.map(p => [p, { neg: Number(inputs[`${p}-neg`].value), pos: Number(inputs[`${p}-pos`].value) }])),
   overrides: Object.fromEntries(prayers.filter(p => inputs[`${p}-fixed`].value).map(p => [p, { useFixed: true, all: formatTime(parseTime(inputs[`${p}-fixed`].value)) }])),
   seasons: start.seasons,
+  daily,
+  round: Number(rounding.value),
+  words: Object.fromEntries(WORDS.map(w => [w, inputs[`word-${w}`].value.trim()]).filter(([w, own]) => own && own !== w)),
+  ...Object.fromEntries(Object.keys(CONTACT).map(name => [name, inputs[name].value.trim()])),
 });
 
 const validate = () => {
@@ -102,12 +112,20 @@ const form = el('form', { class: 'setup-form', onsubmit: create, oninput: valida
     field('key', 'Masjidal website key', start.key, { required: true, placeholder: 'msj_pk_…', autocomplete: 'off', spellcheck: 'false' }, 'Masjidal account: Integrations, API Keys. Never use a key that starts with msj_sk_.'),
     field('widget', 'Widget ID (optional)', start.widget, { pattern: '[A-Za-z0-9_\\-]{6,64}', autocomplete: 'off', spellcheck: 'false' }, 'Adds your Masjidal prayer and announcement widgets. It is the widget-id in the embed code Masjidal gives you.'),
     field('tz', 'Time zone', start.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, { required: true, list: 'zones', autocomplete: 'off' }),
-    el('label', { for: 'week' }, 'New Iqamah times start on', week)),
+    el('label', { for: 'week' }, 'New Iqamah times start on', week),
+    el('label', { for: 'rounding' }, 'Round weekly Iqamah to', rounding),
+    field('address', 'Address (optional)', start.address, { maxlength: CONTACT.address, autocomplete: 'street-address' }, 'Address, website and phone appear on printed sheets.'),
+    field('site', 'Website (optional)', start.site, { maxlength: CONTACT.site }),
+    field('phone', 'Phone (optional)', start.phone, { maxlength: CONTACT.phone, type: 'tel' })),
   el('datalist', { id: 'zones' }, ...zones.map(z => el('option', { value: z }))),
   el('div', { class: 'setup-table' }, el('table', {},
     el('thead', {}, el('tr', {}, ...['Prayer', 'Minutes after Athan', 'Early', 'Late', 'Or a fixed time'].map(h => el('th', { scope: 'col' }, h)))),
     el('tbody', {}, ...prayerRows))),
-  el('p', {}, 'Each week gets one Iqamah, on a multiple of 5 minutes. It is never earlier than the Early limit allows, and passes Late only in weeks when Athan moves a lot. Maghrib follows Athan every day.'),
+  dailyBox,
+  el('p', {}, 'A weekly Iqamah is never earlier than the Early limit allows, and passes Late only in weeks when Athan moves a lot.'),
+  el('details', { open: Object.keys(start.words).length > 0 },
+    el('summary', {}, 'Your spelling of prayers and headings'),
+    el('div', { class: 'setup-fields words' }, ...WORDS.map(w => field(`word-${w}`, w, start.words[w], { maxlength: 20, placeholder: w })))),
   el('button', { type: 'submit' }, 'Create my link'));
 
 document.getElementById('app').append(

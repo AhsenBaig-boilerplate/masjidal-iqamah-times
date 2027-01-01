@@ -1,10 +1,10 @@
 // What the pages share: settings (from the address or saved on this device), timetable and Masjidal times.
 const version = new URL(import.meta.url).search;
 const [
-  { DAILY_PRAYERS, DEFAULT_OFFSETS, MASJID, MASJIDAL_KEY, SEASONAL_RULES, TIMEZONE, WIDGET_ID },
+  { DAILY_PRAYERS, DEFAULT_OFFSETS, MASJID, MASJIDAL_KEY, ROUND_TO, SEASONAL_RULES, TIMEZONE, WIDGET_ID },
   { dateInZone },
   { addMonths, fetchLive, rowsFromDays },
-  { PRAYERS, readLink, writeLink },
+  { PRAYERS, ROUNDINGS, readLink, writeLink },
   { buildSchedule },
   { parseCSV, parseDate, parseTime },
 ] = await Promise.all([
@@ -36,17 +36,21 @@ const guest = Boolean(link.settings?.guest);
 export const masjid = guest ? {
   guest,
   name: link.settings.name,
-  address: '',
-  website: '',
+  address: link.settings.address ?? '',
+  website: link.settings.site ?? '',
+  phone: link.settings.phone ?? '',
+  words: link.settings.words,
   key: link.settings.key,
   widget: link.settings.widget,
   timeZone: link.settings.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-} : { guest, ...MASJID, key: MASJIDAL_KEY, widget: WIDGET_ID, timeZone: TIMEZONE };
+} : { guest, words: {}, ...MASJID, key: MASJIDAL_KEY, widget: WIDGET_ID, timeZone: TIMEZONE };
 
-const SAVED = { weekStart: 'iqamahWeekStart', offsets: 'iqamahPrayerOffsets', thresholds: 'iqamahPrayerThresholds', overrides: 'staticIqamahOverrides', seasons: 'seasonalRules' };
+const SAVED = { weekStart: 'iqamahWeekStart', offsets: 'iqamahPrayerOffsets', thresholds: 'iqamahPrayerThresholds', overrides: 'staticIqamahOverrides', seasons: 'seasonalRules', daily: 'dailyPrayers', round: 'iqamahRounding' };
 
 function savedSettings() {
   const seasons = readJSON(SAVED.seasons, null);
+  const daily = readJSON(SAVED.daily, null);
+  const round = readJSON(SAVED.round, null);
   return {
     guest: false,
     weekStart: store.get(SAVED.weekStart) || 'Sunday',
@@ -54,6 +58,8 @@ function savedSettings() {
     thresholds: readJSON(SAVED.thresholds, {}),
     overrides: readJSON(SAVED.overrides, {}),
     seasons: Array.isArray(seasons) ? seasons : null,
+    daily: Array.isArray(daily) ? PRAYERS.filter(p => daily.includes(p)) : DAILY_PRAYERS,
+    round: ROUNDINGS.includes(round) ? round : ROUND_TO,
   };
 }
 let settings = link.settings ?? savedSettings();
@@ -77,23 +83,23 @@ export function updateSettings(values) {
 
 /** Keep a link's settings for our own masjid on this device, then drop them from the address. */
 export function saveLinkOnDevice() {
-  const { weekStart, offsets, thresholds, overrides, seasons } = settings;
-  save({ weekStart, offsets, thresholds, overrides, seasons });
+  const { weekStart, offsets, thresholds, overrides, seasons, daily, round } = settings;
+  save({ weekStart, offsets, thresholds, overrides, seasons, daily, round });
   location.replace(location.pathname);
 }
 
 /** Prayers that follow each day's Athan, as { prayer: minutes }. */
-export const dailyOffsets = () => Object.fromEntries(DAILY_PRAYERS
+export const dailyOffsets = () => Object.fromEntries(settings.daily
   .filter(prayer => !settings.overrides[prayer]?.useFixed)
   .map(prayer => [prayer, settings.offsets[prayer]]));
 
 export function scheduleFor(rows) {
-  const { weekStart, offsets, thresholds, overrides } = settings;
+  const { weekStart, offsets, thresholds, overrides, daily, round } = settings;
   const fixedTimes = Object.fromEntries(PRAYERS
     .filter(prayer => overrides[prayer]?.useFixed)
     .map(prayer => [prayer, parseTime(overrides[prayer].all)]));
   const seasons = seasonalRules().map(rule => ({ ...rule, minutes: parseTime(rule.time) }));
-  return buildSchedule(rows, { prayers: PRAYERS, weekStart, offsets, thresholds, fixedTimes, daily: DAILY_PRAYERS, seasons });
+  return buildSchedule(rows, { prayers: PRAYERS, weekStart, offsets, thresholds, fixedTimes, daily, seasons, round });
 }
 
 export const today = () => dateInZone(new Date(), masjid.timeZone); // the masjid's date, wherever the page is opened

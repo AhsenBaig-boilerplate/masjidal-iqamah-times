@@ -89,7 +89,7 @@ export function offsetFeedback(p) {
 }
 
 /** Render schedule entries (see buildSchedule) as a table inside a scroll container. */
-export function renderTimetable(entries, { prayers, columnOrder, today, published = null, clockChanges = [], isWeekStart = () => false, publishedState = () => 'ok', formatTime, dayOfWeek }) {
+export function renderTimetable(entries, { prayers, columnOrder, today, published = null, clockChanges = [], isWeekStart = () => false, publishedState = () => 'ok', words = {}, formatTime, dayOfWeek }) {
 	const time = minutes => formatTime(minutes) || '—';
 	// Masjidal's own Iqamah sits beside ours, for the prayers it publishes one for
 	const columnsFor = Object.fromEntries(prayers.map(prayer => [prayer,
@@ -101,10 +101,10 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 		el('th', { rowspan: 2, scope: 'col' }, 'Day'));
 	const subRow = el('tr');
 	for (const prayer of prayers) {
-		topRow.append(el('th', { colspan: columnsFor[prayer].length, scope: 'colgroup', class: 'block-end' }, prayer));
-		if (prayer === 'Fajr') topRow.append(el('th', { rowspan: 2, scope: 'col', class: 'sunrise-head block-end' }, 'Sunrise'));
+		topRow.append(el('th', { colspan: columnsFor[prayer].length, scope: 'colgroup', class: 'block-end' }, words[prayer] ?? prayer));
+		if (prayer === 'Fajr') topRow.append(el('th', { rowspan: 2, scope: 'col', class: 'sunrise-head block-end' }, words.Sunrise ?? 'Sunrise'));
 		columnsFor[prayer].forEach((column, i, all) => {
-			subRow.append(el('th', { scope: 'col', class: i === all.length - 1 ? 'block-end' : null }, column === 'Raw' ? 'Raw Time' : column));
+			subRow.append(el('th', { scope: 'col', class: i === all.length - 1 ? 'block-end' : null }, column === 'Raw' ? 'Raw Time' : words[column] ?? column));
 		});
 	}
 
@@ -228,16 +228,22 @@ export async function copyText(button, text) {
 /** Card with the next Iqamah change and the message announcing it. differs lists prayers Masjidal shows otherwise. */
 export function renderChangeCard(target, { change, days, text, differs }) {
 	if (!change) { target.replaceChildren(); return; }
+	// Keep what someone typed when the card is only refreshed with the same message
+	const old = target.querySelector('textarea');
+	const message = el('textarea', { class: 'change-message', rows: text.split('\n').length + 1, 'aria-label': 'Message, can be edited' });
+	message.value = old && old.defaultValue === text ? old.value : text;
+	message.defaultValue = text;
+	if (old && old.defaultValue === text) message.value = old.value;
 	const when = days === 1 ? 'Tomorrow' : `In ${days} days`;
 	target.replaceChildren(el('section', { class: 'clock-card', 'aria-label': 'Next Iqamah change' },
 		el('h3', {}, '📣 Next Iqamah change'),
 		el('p', { class: 'clock-date' }, `${DAYS[new Date(`${change.date}T00:00:00Z`).getUTCDay()]}, ${dateLabel(change.date)}`),
-		el('p', {}, `${when}. A message to share:`),
-		el('pre', { class: 'change-message' }, text),
+		el('p', {}, `${when}. A message to share, which you can edit first:`),
+		message,
 		differs.length ? el('p', { class: 'change-differs' }, `Masjidal still shows a different time that day for ${differs.join(', ')}.`) : null,
 		el('div', { class: 'card-actions' },
-			el('button', { type: 'button', onclick: e => copyText(e.currentTarget, text) }, 'Copy message'),
-			navigator.share ? el('button', { type: 'button', onclick: () => navigator.share({ text }).catch(() => {}) }, 'Share') : null)));
+			el('button', { type: 'button', onclick: e => copyText(e.currentTarget, message.value) }, 'Copy message'),
+			navigator.share ? el('button', { type: 'button', onclick: () => navigator.share({ text: message.value }).catch(() => {}) }, 'Share') : null)));
 }
 
 /** What the icons in the Offset column mean, for the ones on show. */
@@ -273,6 +279,25 @@ export function createWeekStartSelector(app, weekStart, onChange) {
 		...['Sunday', 'Monday', 'Saturday'].map(day => el('option', { value: day }, day)));
 	select.value = weekStart;
 	app.append(el('div', { class: 'week-start-ui' }, el('label', { for: 'week-start' }, el('b', {}, 'Week starts on: ')), select));
+}
+
+/** Which weekly times to round to, in minutes. */
+export function createRoundingSelector(roundings, round, onChange) {
+	const select = el('select', { id: 'rounding', onchange: e => onChange(Number(e.target.value)) },
+		...roundings.map(n => el('option', { value: n }, `${n} minutes`)));
+	select.value = String(round);
+	return el('div', { class: 'week-start-ui' }, el('label', { for: 'rounding' }, el('b', {}, 'Round weekly Iqamah to: ')), select);
+}
+
+/** Which prayers follow each day's Athan instead of having one time a week. */
+export function createDailyPicker(prayers, daily, onChange) {
+	return el('fieldset', { class: 'daily-picker' },
+		el('legend', {}, 'Iqamah follows Athan every day'),
+		...prayers.map(prayer => el('label', {}, el('input', {
+			type: 'checkbox', id: `daily-${prayer}`, checked: daily.includes(prayer),
+			onchange: e => onChange(prayers.filter(p => (p === prayer ? e.target.checked : daily.includes(p)))),
+		}), ` ${prayer}`)),
+		el('p', {}, 'The others get one rounded time for the whole week.'));
 }
 
 export function createOffsetControls(app, prayers, prayerOffsets, staticIqamahOverrides, prayerThresholds, onOffsetChange, onFixedChange, onThresholdChange, { parseTime, formatTime, dailyPrayers = [] }) {
@@ -339,12 +364,12 @@ export function createOffsetControls(app, prayers, prayerOffsets, staticIqamahOv
 		offsetInput.setAttribute('aria-label', `${prayer} offset in minutes`);
 		offsetInput.min = 0;
 		offsetInput.max = 60;
-		offsetInput.step = 5;
+		offsetInput.step = 1;
 		offsetInput.value = prayerOffsets[prayer];
 		offsetInput.style.width = '48px';
 		offsetInput.style.textAlign = 'center';
 		offsetInput.addEventListener('change', e => {
-			let val = Math.max(0, Math.min(60, Math.round(Number(offsetInput.value) / 5) * 5));
+			let val = Math.max(0, Math.min(60, Math.round(Number(offsetInput.value)) || 0));
 			offsetInput.value = val;
 			onOffsetChange(prayer, val);
 		});

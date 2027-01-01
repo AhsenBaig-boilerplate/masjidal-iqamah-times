@@ -11,14 +11,24 @@ export function nextChange(schedule, prayers, today) {
   return now?.date === today && next ? { ...next, before: now.times } : null;
 }
 
-/** daily: { prayer: minutes after Athan }, for prayers that follow Athan every day. */
-export function changeMessage({ name, change, prayers, daily }) {
+/**
+ * entry is the schedule's day of the change. daily is { prayer: minutes after Athan }, for prayers that
+ * follow Athan every day; they are given with that day's Athan. words renames prayers.
+ */
+export function changeMessage({ name, change, entry, prayers, daily, words = {} }) {
   const day = new Date(`${change.date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const lines = prayers.flatMap(prayer => {
-    if (prayer in daily) return [`${prayer}: ${daily[prayer]} minutes after Athan`];
+    const label = words[prayer] ?? prayer;
+    if (prayer in daily) {
+      const { athan, iqamah, season } = entry.prayers[prayer];
+      const [called, stands] = [athan, iqamah].map(formatTime);
+      if (!stands) return [];
+      if (season === 'used') return [`${label}: ${stands}`];
+      return [`${label}: ${stands} (${words.Athan ?? 'Athan'} ${called}), then ${daily[prayer]} minutes after ${words.Athan ?? 'Athan'} each day`];
+    }
     const [time, before] = [change.times[prayer], change.before[prayer]].map(formatTime);
     if (!time) return [];
-    return [`${prayer}: ${time}${before && before !== time ? ` (was ${before})` : ''}`];
+    return [`${label}: ${time}${before && before !== time ? ` (was ${before})` : ''}`];
   });
-  return [`*${name}*`, `Iqamah times from ${day}`, '', ...lines].join('\n');
+  return [`*${name}*`, `${words.Iqamah ?? 'Iqamah'} times from ${day}`, '', ...lines].join('\n');
 }

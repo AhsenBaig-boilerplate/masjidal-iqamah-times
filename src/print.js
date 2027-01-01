@@ -6,12 +6,12 @@ const version = new URL(import.meta.url).search;
 const [
   { RAMADAN },
   { clockChanges },
-  { PRAYERS: prayers },
+  { CONTACT, PRAYERS: prayers, WORDS, readWords, writeWords },
   { dailyOffsets, fetchMasjidal, fromLink, isUploadActive, loadDailyCopy, loadPublished, loadUpload, masjid, masjidalError, rowsFromDays, scheduleFor, settingsLink, theme, today: masjidToday },
   { arch, banner, lattice, moon, nightSky, rosette, starColumn },
-  { addDays, clockPeriods, expectedRamadan, followingAthan, jumuahOnFridays, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear },
+  { addDays, clockPeriods, expectedRamadan, followingAthan, jumuahOnFridays, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear, readTimes },
   { copyText, createNotice, dateLabel, el, monthKey, monthLabel },
-  { formatTime, parseDate },
+  { formatTime, parseDate, parseTime },
 ] = await Promise.all([
   import(`./masjid-config.js${version}`),
   import(`./dst.js${version}`),
@@ -29,7 +29,6 @@ const SOURCES = [['masjidal', 'Masjidal'], ['timetable', 'This timetable']];
 const DESIGNS = [['banner', 'Banner'], ['stars', 'Star border'], ['night', 'Night sky'], ['arch', 'Arch'], ['simple', 'Simple']];
 const INKS = [['color', 'Color'], ['bw', 'Black and white']];
 const TIMES = [['athan', 'Athan, with Isha Iqamah'], ['iqamah', 'Iqamah for every prayer']];
-const SUHOOR = [0, 5, 10, 15].map(n => [String(n), n ? `${n} minutes before Fajr` : 'At Fajr Athan']);
 const ours = masjid.guest ? { ...RAMADAN, start: '', days: 30, suhoor: 0, taraweeh: '', eid: '', note: '' } : RAMADAN;
 const fullTime = minutes => (Number.isFinite(minutes) ? formatTime(minutes) : '—');
 const time = minutes => (Number.isFinite(minutes) ? formatTime(minutes).replace(/ [AP]M$/, '') : '—');
@@ -39,7 +38,27 @@ const shortDate = date => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-U
 // --- What to print ---
 const params = new URLSearchParams(location.hash.slice(1));
 const oneOf = (name, options) => (options.some(([id]) => id === params.get(name)) ? params.get(name) : String(ours[name]));
-const words = (name, max) => (params.get(name) ?? ours[name]).slice(0, max);
+// Texts that can be changed on the page: [default, most characters]. null stands for the text worked out
+// from the dates, so it keeps up with them until someone writes their own.
+const TEXTS = {
+  name: [masjid.name, 80],
+  address: [masjid.address ?? '', CONTACT.address],
+  site: [masjid.website ?? '', CONTACT.site],
+  phone: [masjid.phone ?? '', CONTACT.phone],
+  title: [null, 60],
+  arabic: ['رمضان كريم', 40],
+  footer: [null, 250],
+  jumuah: ['', 40],
+  jumuah2: ['', 40],
+  isha: ['', 20],
+  isha2: ['', 20],
+  taraweeh: [ours.taraweeh, 60],
+  eid: [ours.eid, 100],
+  note: [ours.note, 300],
+};
+// "isha" is the offset setting in a link, so the printed Isha has a name of its own
+const PARAM = { isha: 'isha-time', isha2: 'isha-time2' };
+const paramOf = name => PARAM[name] ?? name;
 const choice = {
   sheet: params.get('print') === 'ramadan' ? 'ramadan' : 'month',
   month: /^\d{4}-(0[1-9]|1[0-2])$/.test(params.get('month')) ? params.get('month') : today.slice(0, 7),
@@ -49,13 +68,23 @@ const choice = {
   design: oneOf('design', DESIGNS),
   ink: oneOf('ink', INKS),
   times: oneOf('times', TIMES),
-  suhoor: Number(oneOf('suhoor', SUHOOR)),
-  taraweeh: words('taraweeh', 60),
-  eid: words('eid', 100),
-  note: words('note', 300),
+  suhoor: /^\d{1,2}$/.test(params.get('suhoor')) ? Math.min(60, Number(params.get('suhoor'))) : ours.suhoor,
+  words: params.has('words') ? readWords(params.get('words')) : masjid.words,
+  ...Object.fromEntries(Object.entries(TEXTS).map(([name, [standard, max]]) => [name, params.get(paramOf(name))?.slice(0, max) ?? standard])),
 };
 // Ramadan times are entered on Masjidal; a month otherwise shows this timetable
 const sourceOf = () => choice.from ?? (choice.sheet === 'ramadan' ? 'masjidal' : 'timetable');
+
+const word = name => choice.words[name] ?? name;
+// Masjid details belong to the settings in another masjid's link, so they go back with it
+function pageLink(names) {
+  const all = new URLSearchParams(fromLink ? settingsLink() : '');
+  for (const name of names) if (choice[name] !== TEXTS[name][0]) all.set(paramOf(name), choice[name]);
+  if (writeWords(choice.words) !== writeWords(masjid.words)) all.set('words', writeWords(choice.words));
+  return all;
+}
+
+const pageResetLink = () => `${fromLink ? `${settingsLink()}&` : ''}print=${choice.sheet}${choice.sheet === 'month' ? `&month=${choice.month}` : ''}`;
 
 function saveChoice() {
   const own = new URLSearchParams({ print: choice.sheet });
@@ -64,12 +93,13 @@ function saveChoice() {
     own.set('start', choice.start);
     own.set('days', choice.days);
     for (const name of ['design', 'times', 'suhoor']) own.set(name, choice[name]);
-    for (const name of ['taraweeh', 'eid', 'note']) if (choice[name] || ours[name]) own.set(name, choice[name]);
   }
   own.set('ink', choice.ink);
   if (theme && /[#&?]theme=/.test(location.href)) own.set('theme', theme);
   if (choice.from) own.set('from', choice.from);
-  history.replaceState(null, '', `${location.pathname}#${fromLink ? `${settingsLink()}&` : ''}${own}`);
+  const all = pageLink(Object.keys(TEXTS));
+  own.forEach((value, name) => all.set(name, value));
+  history.replaceState(null, '', `${location.pathname}#${all}`);
 }
 
 // --- Times ---
@@ -83,16 +113,33 @@ let schedule = rows.length ? scheduleFor(rows) : [];
 
 // --- Sheets ---
 const daily = Object.keys(dailyOffsets());
-const linesFor = dates => printLines(dates, { schedule, published: masjidal?.days, source: sourceOf(), prayers, daily });
 const range = (from, count) => Array.from({ length: count }, (_, i) => addDays(from, i));
-const contact = () => [masjid.website, masjid.address, masjid.phone].filter(Boolean).join('  ·  ');
+const contact = () => [choice.site, choice.address, choice.phone].filter(Boolean).join('  ·  ');
 const clockIn = dates => clockChanges(addDays(dates[0], -1), masjid.timeZone).find(c => dates.includes(c.date));
-const fridays = dates => jumuahOnFridays(dates, masjidal?.days, clockIn(dates)?.date);
+// A time typed on the page, and the one after a clock change, which is the same unless typed too
+const typed = (name, prayer) => {
+  const first = readTimes(choice[name], prayer, parseTime);
+  return first && { before: first, after: readTimes(choice[`${name}2`], prayer, parseTime) ?? first };
+};
+const typedOn = (times, date, clock) => (clock && date >= clock.date ? times.after : times.before);
+function fridays(dates) {
+  const own = typed('jumuah', 'Dhuhr');
+  const clock = clockIn(dates);
+  if (!own) return jumuahOnFridays(dates, masjidal?.days, clock?.date);
+  return { times: Object.fromEntries(dates.filter(d => weekday(d) === 'Fri').map(d => [d, typedOn(own, d, clock)])), repeated: [], missing: [] };
+}
+function linesFor(dates) {
+  const lines = printLines(dates, { schedule, published: masjidal?.days, source: sourceOf(), prayers, daily });
+  const own = choice.sheet === 'ramadan' && typed('isha', 'Isha');
+  if (!own) return lines;
+  const without = list => list.filter(p => p !== 'Isha');
+  return lines.map(l => ({ ...l, iqamah: { ...l.iqamah, Isha: typedOn(own, l.date, clockIn(dates))[0] }, changed: without(l.changed), follows: without(l.follows) }));
+}
 const jumuah = dates => jumuahPeriods(fridays(dates).times)
   .map(({ from, times }, i) => `${times.map(formatTime).join(' and ')}${i ? ` from ${shortDate(from)}` : ''}`).join('; ');
 const iqamahCell = (line, prayer) => el('td', { class: `iqamah${line.changed.includes(prayer) ? ' changed' : ''}` }, time(line.iqamah[prayer]));
 const facts = items => el('dl', { class: 'facts' }, ...items.filter(([, value]) => value).map(([name, value]) => el('div', {}, el('dt', {}, name), el('dd', {}, value))));
-const shaded = lines => (lines.some(l => l.changed.length) ? 'Boxed Iqamah times are new that day.' : null);
+const shaded = lines => (lines.some(l => l.changed.length) ? `Boxed ${word('Iqamah')} times are new that day.` : null);
 
 // A column down the side that groups the days before and after a clock change; empty without one
 function clockSide(dates) {
@@ -112,6 +159,9 @@ function clockSide(dates) {
 const clockFact = clock => clock && `${shortDate(clock.date)}, ${clock.minutes > 0 ? 'forward' : 'back'}`;
 const rowClass = (...names) => names.filter(Boolean).join(' ') || null;
 
+const autoTitle = () => (choice.sheet === 'ramadan' ? `${word('Ramadan')} ${ramadanYear(choice.start)}` : monthLabel(choice.month));
+const titleText = () => choice.title || autoTitle();
+
 function monthSheet() {
   const [year, number] = choice.month.split('-').map(Number);
   const dates = range(`${choice.month}-01`, new Date(Date.UTC(year, number, 0)).getUTCDate());
@@ -119,17 +169,18 @@ function monthSheet() {
   const side = clockSide(dates);
   const clock = clockIn(dates);
   const sheet = el('article', { class: `sheet month ${choice.ink}` },
-    el('header', {}, el('div', {}, el('h1', {}, masjid.name), el('p', {}, contact())), el('h2', {}, monthLabel(choice.month))),
-    facts([['Jumuah', jumuah(dates)], ['Clocks change', clockFact(clock)]]),
+    el('header', {}, el('div', {}, el('h1', {}, choice.name), el('p', {}, contact())), el('h2', {}, titleText())),
+    facts([[word('Jumuah'), jumuah(dates)], ['Clocks change', clockFact(clock)]]),
     el('table', {},
       el('thead', {},
         el('tr', {}, side.head(2), el('th', { rowspan: 2 }, 'Date'), el('th', { rowspan: 2 }, 'Day'), ...prayers.flatMap(p => [
-          el('th', { colspan: 2, scope: 'colgroup' }, p), p === 'Fajr' ? el('th', { rowspan: 2 }, 'Sunrise') : null])),
-        el('tr', {}, ...prayers.flatMap(() => [el('th', {}, 'Athan'), el('th', {}, 'Iqamah')]))),
+          el('th', { colspan: 2, scope: 'colgroup' }, word(p)), p === 'Fajr' ? el('th', { rowspan: 2 }, word('Sunrise')) : null])),
+        el('tr', {}, ...prayers.flatMap(() => [el('th', {}, word('Athan')), el('th', {}, word('Iqamah'))]))),
       el('tbody', {}, ...lines.map(l => el('tr', { class: rowClass(weekday(l.date) === 'Fri' && 'friday', side.row(l.date)) },
         side.cell(l.date), el('th', { scope: 'row' }, String(Number(l.date.slice(8)))), el('td', {}, weekday(l.date)),
         ...prayers.flatMap(p => [el('td', {}, time(l.row?.[p])), iqamahCell(l, p), p === 'Fajr' ? el('td', { class: 'sunrise' }, time(l.row?.Sunrise)) : null]))))),
-    el('footer', {}, shaded(lines)));
+    choice.note ? el('p', { class: 'note' }, choice.note) : null,
+    el('footer', {}, choice.footer ?? shaded(lines)));
   return { sheet, lines };
 }
 
@@ -148,16 +199,16 @@ function ramadanColumns(lines) {
     const [first] = jumuahTimes[l.date] ?? [];
     return Number.isFinite(first) ? el('td', { class: 'jumuah' }, write(first)) : cell(l);
   };
-  const suhoor = ['Suhoor', 'ends', l => el('td', { class: 'fast' }, write(l.row?.Fajr - choice.suhoor)), 'fast'];
-  const sunrise = ['Sunrise', 'Shuruq', athan('Sunrise', { class: 'sunrise' })];
+  const suhoor = [word('Suhoor'), 'ends', l => el('td', { class: 'fast' }, write(l.row?.Fajr - choice.suhoor)), 'fast'];
+  const sunrise = [word('Sunrise'), choice.words.Sunrise ? '' : 'Shuruq', athan('Sunrise', { class: 'sunrise' })];
   const days = [
-    ['Ramadan', '', l => el('th', { scope: 'row' }, String(l.number))],
+    [word('Ramadan'), '', l => el('th', { scope: 'row' }, String(l.number))],
     ['Date', '', l => el('td', {}, shortDate(l.date))],
     ['Day', '', l => el('td', {}, weekday(l.date))],
   ];
   if (choice.times === 'iqamah') {
-    return [...days, suhoor, ['Fajr', 'Iqamah', iqamah('Fajr')], sunrise, ['Dhuhr', 'Iqamah', jumuahOr(iqamah('Dhuhr'))], ['Asr', 'Iqamah', iqamah('Asr')],
-      ['Iftar', 'Maghrib Athan', athan('Maghrib', { class: 'fast' }), 'fast'], ['Maghrib', 'Iqamah', iqamah('Maghrib')], ['Isha', 'Iqamah', iqamah('Isha')]];
+    return [...days, suhoor, [word('Fajr'), word('Iqamah'), iqamah('Fajr')], sunrise, [word('Dhuhr'), word('Iqamah'), jumuahOr(iqamah('Dhuhr'))], [word('Asr'), word('Iqamah'), iqamah('Asr')],
+      [word('Iftar'), `${word('Maghrib')} ${word('Athan')}`, athan('Maghrib', { class: 'fast' }), 'fast'], [word('Maghrib'), word('Iqamah'), iqamah('Maghrib')], [word('Isha'), word('Iqamah'), iqamah('Isha')]];
   }
   // An Isha set for a while is written once, down the side of its days
   const spans = mergedRows(lines.map(l => l.iqamah.Isha), 5, lines.findIndex(l => l.date === clockIn(lines.map(x => x.date))?.date));
@@ -167,9 +218,15 @@ function ramadanColumns(lines) {
     return rows === 1 ? el('td', { class: 'iqamah' }, fullTime(l.iqamah.Isha))
       : el('td', { class: 'iqamah merged', rowspan: rows }, el('span', {}, fullTime(l.iqamah.Isha)));
   };
-  return [...days, suhoor, ['Fajr', 'Athan', athan('Fajr')], sunrise, ['Dhuhr', 'Athan', jumuahOr(athan('Dhuhr'))], ['Asr', 'Athan', athan('Asr')],
-    ['Maghrib', 'Iftar', athan('Maghrib', { class: 'fast' }), 'fast'], ['Isha', 'Iqamah', isha]];
+  return [...days, suhoor, [word('Fajr'), word('Athan'), athan('Fajr')], sunrise, [word('Dhuhr'), word('Athan'), jumuahOr(athan('Dhuhr'))], [word('Asr'), word('Athan'), athan('Asr')],
+    [word('Maghrib'), word('Iftar'), athan('Maghrib', { class: 'fast' }), 'fast'], [word('Isha'), word('Iqamah'), isha]];
 }
+
+const autoFooter = (lines, friday) => [
+  friday && `On Fridays, the ${word('Dhuhr')} column shows the first ${word('Jumuah')}.`,
+  choice.times === 'iqamah' && shaded(lines),
+  `The start of ${word('Ramadan')} and Eid depend on the moon.`,
+].filter(Boolean).join(' ');
 
 function ramadanSheet() {
   const dates = range(choice.start, choice.days);
@@ -184,19 +241,18 @@ function ramadanSheet() {
     el('header', {},
       ornament ? draws(ornament) : null,
       el('div', { class: 'title' },
-        el('p', { class: 'masjid' }, masjid.name),
-        el('h1', {}, `Ramadan ${ramadanYear(choice.start)}`, el('span', { class: 'arabic', lang: 'ar', dir: 'rtl' }, 'رمضان كريم')),
+        el('p', { class: 'masjid' }, choice.name),
+        el('h1', {}, titleText(), choice.arabic ? el('span', { class: 'arabic', lang: 'ar', dir: 'rtl' }, choice.arabic) : null),
         el('p', { class: 'dates' }, `${dateLabel(dates[0])} to ${dateLabel(dates.at(-1))}`)),
       choice.design === 'stars' ? draws(rosette) : null),
-    facts([['Jumuah', friday], ['Taraweeh', choice.taraweeh], ['Eid prayer', choice.eid],
+    facts([[word('Jumuah'), friday], [word('Taraweeh'), choice.taraweeh], [word('Eid prayer'), choice.eid],
       ['Clocks change', clockFact(clock)]]),
     el('table', {},
       el('thead', {}, el('tr', {}, side.head(1), ...columns.map(([name, under, , kind]) => el('th', { scope: 'col', class: kind }, name, under ? el('small', {}, under) : null)))),
       el('tbody', {}, ...lines.map(l => el('tr', { class: rowClass(weekday(l.date) === 'Fri' && 'friday', side.row(l.date)) }, side.cell(l.date), ...columns.map(([, , cell]) => cell(l)))))),
     choice.note ? el('p', { class: 'note' }, choice.note) : null,
     el('footer', {},
-      el('p', {}, [friday && 'On Fridays, the Dhuhr column shows the first Jumuah.', choice.times === 'iqamah' && shaded(lines),
-        'The start of Ramadan and Eid depend on the moon.'].filter(Boolean).join(' ')),
+      el('p', {}, choice.footer ?? autoFooter(lines, friday)),
       el('p', { class: 'contact' }, contact())));
   return { sheet, lines };
 }
@@ -215,11 +271,14 @@ function notices(lines) {
   const out = [];
   if (problem) out.push(createNotice('error', problem));
   if (loading) return [...out, createNotice('info', 'Reading the latest times from Masjidal…')];
+  for (const [name, label] of [['jumuah', 'Jumuah'], ['jumuah2', 'Jumuah'], ['isha', 'Isha'], ['isha2', 'Isha']]) {
+    if (choice[name] && !readTimes(choice[name], label === 'Isha' ? 'Isha' : 'Dhuhr', parseTime)) out.push(createNotice('error', `The ${label} time "${choice[name]}" is not a time, so it is not used. Write it like 7:30 PM.`));
+  }
   const found = printProblems(lines, shownIqamah());
   const theirs = sourceOf() === 'masjidal';
   if (found.noAthan.length) out.push(createNotice('warning', `No times yet for ${spans(found.noAthan)}.${masjid.guest ? ' Masjidal shares this month and the next, so come back closer to the date.' : ''}`));
   if (found.noIqamah.length) out.push(createNotice('warning', `No Iqamah ${theirs ? 'on Masjidal ' : ''}for some prayers on ${spans(found.noIqamah)}.`));
-  if (found.early.length) out.push(createNotice('error', `Iqamah is before Athan on ${spans(found.early)}. Correct it ${theirs ? 'on Masjidal' : 'in the settings'} before printing.`));
+  if (found.early.length) out.push(createNotice('error', `Iqamah is before Athan on ${spans(found.early)}. Correct it ${choice.isha ? 'here or ' : ''}${theirs ? 'on Masjidal' : 'in the settings'} before printing.`));
   if (choice.sheet === 'ramadan' && masjidal) {
     const { repeated, missing } = fridays(lines.map(l => l.date));
     if (repeated.length) out.push(createNotice('warning', `Masjidal does not share Jumuah for ${spans(repeated)} yet, so the last known time is repeated. Check it before printing.`));
@@ -251,35 +310,84 @@ function text(id, value, props) {
   return input;
 }
 
+const open = new Set(); // groups of fields left open
+function group(id, label, ...fields) {
+  const box = el('details', { id, open: open.has(id), ontoggle: () => (box.open ? open.add(id) : open.delete(id)) },
+    el('summary', {}, label), el('div', { class: 'fields' }, ...fields));
+  return box;
+}
+/** A field for one of TEXTS. auto is what an empty title or untouched footer shows. */
+const textField = (name, label, { auto = '', ...props } = {}) => field(label,
+  text(`print-${name}`, choice[name] ?? auto, { maxlength: TEXTS[name][1], ...props }),
+  value => { choice[name] = TEXTS[name][0] === null && (value === auto || (name === 'title' && !value.trim())) ? null : value.trim(); });
+
+// Shrink a long name or title until it fits its header. The designs without a fixed height get 26 mm.
+function fitTitle() {
+  const title = document.querySelector('.ramadan .title');
+  if (!title) return;
+  const header = title.parentElement;
+  const mm = 96 / 25.4;
+  for (let fit = 1; fit >= 0.4; fit -= 0.05) {
+    title.style.setProperty('--fit', fit.toFixed(2));
+    const style = getComputedStyle(header);
+    const fixed = ['banner', 'night', 'arch'].includes(choice.design);
+    const room = fixed ? header.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) : 26 * mm;
+    if (title.scrollHeight <= room + 1 && title.scrollWidth <= title.clientWidth + 1) break;
+  }
+}
+
 function draw(focusId) {
-  const { sheet, lines } = choice.sheet === 'ramadan' ? ramadanSheet() : monthSheet();
+  const ramadan = choice.sheet === 'ramadan';
+  const { sheet, lines } = ramadan ? ramadanSheet() : monthSheet();
+  const dates = lines.map(l => l.date);
   document.getElementById('sheet').replaceChildren(sheet);
-  document.title = `${masjid.name} ${choice.sheet === 'ramadan' ? `Ramadan ${ramadanYear(choice.start)}` : monthLabel(choice.month)}`;
+  fitTitle();
+  document.fonts?.ready.then(fitTitle);
+  document.title = `${choice.name} ${titleText()}`;
   const months = [...new Set([...schedule.map(e => monthKey(e.row.date)), choice.month])].sort();
+  const clock = clockIn(dates);
+  const fromMasjidal = { placeholder: 'From Masjidal' };
+  const sameTime = { placeholder: 'Same as before' };
   const fields = [
-    field('Print', pick('print-sheet', [['month', 'A month'], ['ramadan', 'Ramadan schedule']], choice.sheet), v => { choice.sheet = v; choice.from = null; }),
-    ...(choice.sheet === 'month'
-      ? [field('Month', pick('print-month', months.map(m => [m, monthLabel(m)]), choice.month), v => { choice.month = v; })]
-      : [
-        field('First day', text('print-start', choice.start, { type: 'date', required: true }), v => { if (parseDate(v)) choice.start = v; }),
-        field('Days', pick('print-days', [['30', '30'], ['29', '29']], String(choice.days)), v => { choice.days = Number(v); }),
-        field('Design', pick('print-design', DESIGNS, choice.design), v => { choice.design = v; }),
-        field('Times', pick('print-times', TIMES, choice.times), v => { choice.times = v; }),
-        field('Suhoor ends', pick('print-suhoor', SUHOOR, String(choice.suhoor)), v => { choice.suhoor = Number(v); }),
-        field('Taraweeh', text('print-taraweeh', choice.taraweeh, { maxlength: 60, placeholder: 'Right after Isha' }), v => { choice.taraweeh = v.trim(); }),
-        field('Eid prayer', text('print-eid', choice.eid, { maxlength: 100, placeholder: '8:00 AM, Takbiraat at 7:30 AM' }), v => { choice.eid = v.trim(); }),
-        field('Note', text('print-note', choice.note, { maxlength: 300, placeholder: 'Iftar program, announcements…' }), v => { choice.note = v.trim(); }),
-      ]),
+    field('Print', pick('print-sheet', [['month', 'A month'], ['ramadan', 'Ramadan schedule']], choice.sheet), v => { choice.sheet = v; choice.from = null; choice.title = null; choice.footer = null; }),
+    ...(ramadan ? [
+      field('First day', text('print-start', choice.start, { type: 'date', required: true }), v => { if (parseDate(v)) choice.start = v; }),
+      field('Days', pick('print-days', [['30', '30'], ['29', '29']], String(choice.days)), v => { choice.days = Number(v); }),
+      field('Design', pick('print-design', DESIGNS, choice.design), v => { choice.design = v; }),
+      field('Times', pick('print-times', TIMES, choice.times), v => { choice.times = v; }),
+      field('Suhoor ends, minutes before Fajr', text('print-suhoor', String(choice.suhoor), { type: 'number', min: 0, max: 60, step: 1 }), v => { choice.suhoor = Math.max(0, Math.min(60, Math.round(Number(v)) || 0)); }),
+    ] : [field('Month', pick('print-month', months.map(m => [m, monthLabel(m)]), choice.month), v => { choice.month = v; })]),
+    textField('jumuah', clock ? 'Jumuah before clocks change' : 'Jumuah', fromMasjidal),
+    clock ? textField('jumuah2', 'Jumuah after clocks change', sameTime) : null,
+    ...(ramadan ? [
+      textField('isha', clock ? 'Isha before clocks change' : 'Isha Iqamah', { placeholder: sourceOf() === 'masjidal' ? 'From Masjidal' : 'From this timetable' }),
+      clock ? textField('isha2', 'Isha after clocks change', sameTime) : null,
+      textField('taraweeh', 'Taraweeh', { placeholder: 'Right after Isha' }),
+      textField('eid', 'Eid prayer', { placeholder: '8:00 AM, Takbiraat at 7:30 AM' }),
+    ] : []),
+    textField('note', 'Note', { placeholder: 'Iftar program, announcements…' }),
     field('Ink', pick('print-ink', INKS, choice.ink), v => { choice.ink = v; }),
     field('Iqamah from', pick('print-from', SOURCES, sourceOf()), v => { choice.from = v; }),
+    group('print-details', 'Masjid details, title and footer',
+      textField('name', 'Masjid name', { required: true }),
+      textField('address', 'Address'), textField('site', 'Website'), textField('phone', 'Phone'),
+      textField('title', 'Title', { auto: autoTitle() }),
+      ramadan ? textField('arabic', 'Arabic greeting', { dir: 'rtl', lang: 'ar' }) : null,
+      textField('footer', 'Line at the bottom', { auto: (ramadan ? autoFooter(lines, jumuah(dates)) : shaded(lines)) ?? '' })),
+    group('print-words', 'Your spelling of prayers and headings',
+      ...WORDS.map(w => field(w, text(`print-word-${w.replace(' ', '-')}`, choice.words[w] ?? '', { maxlength: 20, placeholder: w }), v => {
+        const { [w]: _, ...others } = choice.words;
+        choice.words = { ...others, ...readWords(`${w}:${v.replace(/[,:]/g, ' ')}`) };
+      }))),
   ];
   document.getElementById('controls').replaceChildren(
-    el('nav', {}, el('a', { href: `./${fromLink ? `#${settingsLink()}` : ''}` }, '‹ Back to the timetable')),
+    el('nav', {}, el('a', { href: `./${masjid.guest ? `#${pageLink(['name', ...Object.keys(CONTACT)])}` : fromLink ? `#${settingsLink()}` : ''}` }, '‹ Back to the timetable')),
     el('form', { onsubmit: e => e.preventDefault() }, ...fields),
     ...notices(lines),
     el('div', { class: 'actions' },
       el('button', { type: 'button', class: 'primary', onclick: () => window.print() }, 'Print or save as PDF'),
-      el('button', { type: 'button', onclick: e => { saveChoice(); copyText(e.currentTarget, location.href); } }, 'Copy link to this sheet')));
+      el('button', { type: 'button', onclick: e => { saveChoice(); copyText(e.currentTarget, location.href); } }, 'Copy link to this sheet'),
+      el('button', { type: 'button', onclick: () => { location.hash = pageResetLink(); } }, 'Undo my changes')));
   if (focusId) document.getElementById(focusId)?.focus();
 }
 

@@ -860,6 +860,50 @@ input[type="number"]:focus {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.change-message {
+  display: block;
+  width: 100%;
+  min-height: 220px;
+  border: 1px solid var(--line);
+  field-sizing: content;
+  resize: vertical;
+}
+.daily-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+.daily-picker legend {
+  padding: 0;
+  font-weight: 700;
+}
+.daily-picker label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+}
+.daily-picker input {
+  width: 20px;
+  min-height: 20px;
+}
+.daily-picker p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+}
+.setup-form details {
+  margin-bottom: 20px;
+}
+.setup-form summary {
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
 .clock-card .change-differs {
   padding: 6px 10px;
   border-radius: 4px;
