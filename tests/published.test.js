@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clockChanges, dateInZone, daysBetween } from '../src/dst.js';
 import { checkPublished, parseMonthlyPage, publishedState } from '../src/published.js';
-import { monthRange, parseTimings } from '../src/live.js';
+import { addMonths, monthRange, parseTimings, rowsFromDays } from '../src/live.js';
 import { parseDate, parseTime } from '../src/timetable-utils.js';
 
 const LA = 'America/Los_Angeles';
@@ -80,6 +80,11 @@ test('live times are read, and anything incomplete or unexpected is refused', ()
   assert.equal(Object.keys(days).length, 28);
   assert.deepEqual(days['2027-02-01'].Dhuhr, { athan: 731, iqamah: 745 });
   assert.deepEqual(days['2027-02-28'].Asr, { athan: 902 });
+  assert.deepEqual(days['2027-02-05'].Jumuah, [750]);
+  const rows = rowsFromDays(days);
+  assert.deepEqual(rows[0], { date: '2027-02-01', Fajr: 345, Sunrise: 418, Dhuhr: 731, Asr: 902, Maghrib: 1044, Isha: 1117 });
+  assert.equal(rows.length, 28);
+  assert.deepEqual([addMonths('2027-01', -1), addMonths('2027-12', 1)], ['2026-12', '2028-01']);
   assert.throws(() => parseTimings({ data: { timings: timings.slice(1) } }, '2027-02', parsers), /incomplete/);
   assert.throws(() => parseTimings({ data: { timings } }, '2027-03', parsers), /unexpected date/);
   assert.throws(() => parseTimings({ status: 'error' }, '2027-02', parsers), /without times/);

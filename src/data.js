@@ -1,0 +1,175 @@
+// What the pages share: settings (from the address or saved on this device), timetable and Masjidal times.
+const version = new URL(import.meta.url).search;
+const [
+  { DAILY_PRAYERS, DEFAULT_OFFSETS, MASJID, MASJIDAL_KEY, SEASONAL_RULES, TIMEZONE, WIDGET_ID },
+  { dateInZone },
+  { addMonths, fetchLive, rowsFromDays },
+  { PRAYERS, readLink, writeLink },
+  { buildSchedule },
+  { parseCSV, parseDate, parseTime },
+] = await Promise.all([
+  import(`./masjid-config.js${version}`),
+  import(`./dst.js${version}`),
+  import(`./live.js${version}`),
+  import(`./settings.js${version}`),
+  import(`./timetable-calc.js${version}`),
+  import(`./timetable-utils.js${version}`),
+]);
+
+// Storage can be blocked, for example inside another site's page; the page must still work.
+export const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); return true; } catch { return false; } },
+  remove(key) { try { localStorage.removeItem(key); } catch { /* nothing saved */ } },
+};
+const readJSON = (key, fallback) => {
+  try { return JSON.parse(store.get(key)) ?? fallback; } catch { return fallback; }
+};
+
+// --- Settings ---
+const link = readLink(location.search, location.hash);
+export const { view, theme, problems } = link;
+export const fromLink = Boolean(link.settings);
+const guest = Boolean(link.settings?.guest);
+
+/** The masjid on show: ours, or the one whose Masjidal key is in the address. */
+export const masjid = guest ? {
+  guest,
+  name: link.settings.name,
+  address: '',
+  website: '',
+  key: link.settings.key,
+  widget: link.settings.widget,
+  timeZone: link.settings.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+} : { guest, ...MASJID, key: MASJIDAL_KEY, widget: WIDGET_ID, timeZone: TIMEZONE };
+
+const SAVED = { weekStart: 'iqamahWeekStart', offsets: 'iqamahPrayerOffsets', thresholds: 'iqamahPrayerThresholds', overrides: 'staticIqamahOverrides', seasons: 'seasonalRules' };
+
+function savedSettings() {
+  const seasons = readJSON(SAVED.seasons, null);
+  return {
+    guest: false,
+    weekStart: store.get(SAVED.weekStart) || 'Sunday',
+    offsets: { ...DEFAULT_OFFSETS, ...readJSON(SAVED.offsets, {}) },
+    thresholds: readJSON(SAVED.thresholds, {}),
+    overrides: readJSON(SAVED.overrides, {}),
+    seasons: Array.isArray(seasons) ? seasons : null,
+  };
+}
+let settings = link.settings ?? savedSettings();
+export const getSettings = () => settings;
+export const seasonalRules = () => settings.seasons ?? SEASONAL_RULES;
+export const settingsLink = (options = {}) => writeLink(settings, options);
+
+const save = values => {
+  for (const [name, value] of Object.entries(values)) {
+    if (value === null) store.remove(SAVED[name]);
+    else store.set(SAVED[name], typeof value === 'string' ? value : JSON.stringify(value));
+  }
+};
+
+/** Change settings: kept in the address when they came from it, otherwise saved on this device. */
+export function updateSettings(values) {
+  settings = { ...settings, ...values };
+  if (fromLink) history.replaceState(null, '', `${location.pathname}#${settingsLink({ view, theme })}`);
+  else save(values);
+}
+
+/** Keep a link's settings for our own masjid on this device, then drop them from the address. */
+export function saveLinkOnDevice() {
+  const { weekStart, offsets, thresholds, overrides, seasons } = settings;
+  save({ weekStart, offsets, thresholds, overrides, seasons });
+  location.replace(location.pathname);
+}
+
+/** Prayers that follow each day's Athan, as { prayer: minutes }. */
+export const dailyOffsets = () => Object.fromEntries(DAILY_PRAYERS
+  .filter(prayer => !settings.overrides[prayer]?.useFixed)
+  .map(prayer => [prayer, settings.offsets[prayer]]));
+
+export function scheduleFor(rows) {
+  const { weekStart, offsets, thresholds, overrides } = settings;
+  const fixedTimes = Object.fromEntries(PRAYERS
+    .filter(prayer => overrides[prayer]?.useFixed)
+    .map(prayer => [prayer, parseTime(overrides[prayer].all)]));
+  const seasons = seasonalRules().map(rule => ({ ...rule, minutes: parseTime(rule.time) }));
+  return buildSchedule(rows, { prayers: PRAYERS, weekStart, offsets, thresholds, fixedTimes, daily: DAILY_PRAYERS, seasons });
+}
+
+export const today = () => dateInZone(new Date(), masjid.timeZone); // the masjid's date, wherever the page is opened
+
+// --- Timetable ---
+function fingerprint(text) {
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
+  return `${text.length}-${hash >>> 0}`;
+}
+
+export async function loadPublished() {
+  if (guest) return { rows: [], warnings: [], key: null };
+  try {
+    // no-cache still uses the cached copy, but only after checking that it is current
+    const res = await fetch('./salah_timings.csv', { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`the server answered ${res.status}.`);
+    const text = await res.text();
+    return { ...parseCSV(text), key: fingerprint(text) };
+  } catch (e) {
+    console.error(e);
+    return { rows: [], warnings: [], key: null, error: `The published timetable could not be loaded: ${e.message}` };
+  }
+}
+
+// An upload is tied to the published timetable it replaced. Once a newer one is published, that
+// takes over again; otherwise a single upload would hide every later update on this device. The
+// upload is kept, and can be switched back on.
+export const UPLOAD_KEY = 'uploadedCSV';
+export const UPLOAD_META_KEY = 'uploadedCSVMeta';
+
+export function loadUpload() {
+  const text = guest ? null : store.get(UPLOAD_KEY);
+  if (!text) return null;
+  try {
+    return { ...parseCSV(text), ...readJSON(UPLOAD_META_KEY, {}) };
+  } catch (e) {
+    return { rows: [], warnings: [], error: e.message };
+  }
+}
+export const isUploadActive = (upload, published) => Boolean(upload?.rows.length) && (published.key === null || upload.replaces === published.key);
+
+// --- Masjidal ---
+// Daily copy of the times published on Masjidal (see deploy.yml), shown straight away and then brought
+// up to date by fetchMasjidal. The file only exists on the deployed site.
+export async function loadDailyCopy() {
+  if (guest) return null;
+  try {
+    const res = await fetch('./masjidal_iqamah.json', { cache: 'no-cache' });
+    if (!res.ok) return null;
+    const file = await res.json();
+    return file?.fetchedAt && file.days ? file : null;
+  } catch { return null; }
+}
+
+/** This month and the next from Masjidal itself, so a page refresh always shows the latest. */
+export async function fetchMasjidal(saved) {
+  const month = today().slice(0, 7);
+  const read = months => fetchLive(months, masjid.key, { parseDate, parseTime }).then(r => r.days);
+  // A masjid without a timetable file also needs last month from here; ours has it already
+  const [days, earlier] = await Promise.all([
+    read([month, addMonths(month, 1)]),
+    guest ? read([addMonths(month, -1)]).catch(() => ({})) : {},
+  ]);
+  return { fetchedAt: new Date().toISOString(), live: true, days: { ...saved?.days, ...earlier, ...days } };
+}
+
+/** Why Masjidal could not be read, for the person setting up a key. */
+export function masjidalError(e) {
+  if (e.status && ![401, 403].includes(e.status)) return `${e.message} Please try again later.`;
+  if (e.name === 'TimeoutError') return 'Masjidal took too long to answer. Please try again later.';
+  // A refused domain reaches the page as a network error (TypeError) with no status
+  if (e.status || e instanceof TypeError) {
+    return `Masjidal did not accept this key from this site. In your Masjidal account, open Integrations, then API Keys, and add ${location.hostname} to the key's allowed domains.`;
+  }
+  return e.message;
+}
+
+export { rowsFromDays };
