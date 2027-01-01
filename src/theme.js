@@ -12,10 +12,12 @@ const saved = () => {
 let choice = LINK.exec(location.href)?.[2] ?? saved(); // a link can set the theme, until the button is used
 const isDark = () => choice === 'dark' || (choice === 'system' && system.matches);
 
-// The Masjidal cards only go by a setting in Masjidal or the time of day. Their root has a class for
-// dark, so keep that in step with the page. If Masjidal changes this, the cards just stay as they are.
+// The Masjidal cards only go by a setting in Masjidal or the time of day. They have a class for dark, on
+// the root and, in announcements, on each panel too (.aw...), so keep all of them in step with the page.
+// If Masjidal renames them, the cards just stay as they are.
+const CARD_PARTS = '.prayer-widget-root, .ann-widget-root, .aw, .aw-compact, .aw-ribbon, .aw-modal';
 function matchCard(card) {
-  for (const root of card.shadowRoot?.querySelectorAll('.prayer-widget-root, .ann-widget-root') ?? []) {
+  for (const root of card.shadowRoot?.querySelectorAll(CARD_PARTS) ?? []) {
     if (root.classList.contains('dark') !== isDark()) root.classList.toggle('dark', isDark());
   }
 }
