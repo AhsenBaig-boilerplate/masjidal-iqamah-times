@@ -11,18 +11,26 @@
     (function () {
       var version = 'dev';
       if (version === 'dev') version += Date.now(); // running locally: never cache
-      ['data', 'dst', 'live', 'masjid-config', 'settings', 'setup', 'timetable-calc', 'timetable-layout', 'timetable-utils'].forEach(function (name) {
+      ['data', 'dst', 'live', 'masjid-config', 'settings', 'setup', 'theme', 'timetable-calc', 'timetable-layout', 'timetable-utils'].forEach(function (name) {
         var link = document.createElement('link');
         link.rel = 'modulepreload';
         link.href = './src/' + name + '.js?v=' + version;
         document.head.appendChild(link);
       });
       window.assetVersion = version;
+      // Set the theme before the first paint; src/theme.js does the rest
+      var theme = (/[#?&]theme=(light|dark)\b/.exec(location.href) || [])[1];
+      try { theme = theme || localStorage.getItem('timetableTheme'); } catch (e) { /* storage blocked */ }
+      if (theme !== 'light' && theme !== 'dark') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', theme);
     })();
   </script>
 </head>
 <body>
   <div id="app-container">
+    <div class="toolbar">
+      <button id="theme-toggle">🌗 System</button>
+    </div>
     <main id="app"></main>
   </div>
   <script>

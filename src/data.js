@@ -71,7 +71,7 @@ const save = values => {
 /** Change settings: kept in the address when they came from it, otherwise saved on this device. */
 export function updateSettings(values) {
   settings = { ...settings, ...values };
-  if (fromLink) history.replaceState(null, '', `${location.pathname}#${settingsLink({ view, theme })}`);
+  if (fromLink) history.replaceState(null, '', `${location.pathname}#${settingsLink({ view, theme: /[#&?]theme=/.test(location.href) ? theme : null })}`);
   else save(values);
 }
 

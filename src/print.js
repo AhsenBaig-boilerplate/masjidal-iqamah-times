@@ -7,9 +7,9 @@ const [
   { RAMADAN },
   { clockChanges },
   { PRAYERS: prayers },
-  { dailyOffsets, fetchMasjidal, fromLink, isUploadActive, loadDailyCopy, loadPublished, loadUpload, masjid, masjidalError, rowsFromDays, scheduleFor, settingsLink, today: masjidToday },
+  { dailyOffsets, fetchMasjidal, fromLink, isUploadActive, loadDailyCopy, loadPublished, loadUpload, masjid, masjidalError, rowsFromDays, scheduleFor, settingsLink, theme, today: masjidToday },
   { arch, banner, lattice, moon, nightSky, rosette, starColumn },
-  { addDays, expectedRamadan, followingAthan, jumuahOnFridays, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear },
+  { addDays, clockPeriods, expectedRamadan, followingAthan, jumuahOnFridays, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear },
   { copyText, createNotice, dateLabel, el, monthKey, monthLabel },
   { formatTime, parseDate },
 ] = await Promise.all([
@@ -21,6 +21,7 @@ const [
   import(`./printable.js${version}`),
   import(`./timetable-layout.js${version}`),
   import(`./timetable-utils.js${version}`),
+  import(`./theme.js${version}`),
 ]);
 
 const today = masjidToday();
@@ -66,6 +67,7 @@ function saveChoice() {
     for (const name of ['taraweeh', 'eid', 'note']) if (choice[name] || ours[name]) own.set(name, choice[name]);
   }
   own.set('ink', choice.ink);
+  if (theme && /[#&?]theme=/.test(location.href)) own.set('theme', theme);
   if (choice.from) own.set('from', choice.from);
   history.replaceState(null, '', `${location.pathname}#${fromLink ? `${settingsLink()}&` : ''}${own}`);
 }
@@ -92,20 +94,40 @@ const iqamahCell = (line, prayer) => el('td', { class: `iqamah${line.changed.inc
 const facts = items => el('dl', { class: 'facts' }, ...items.filter(([, value]) => value).map(([name, value]) => el('div', {}, el('dt', {}, name), el('dd', {}, value))));
 const shaded = lines => (lines.some(l => l.changed.length) ? 'Boxed Iqamah times are new that day.' : null);
 
+// A column down the side that groups the days before and after a clock change; empty without one
+function clockSide(dates) {
+  const periods = clockPeriods(dates, clockIn(dates));
+  return {
+    head: rows => (periods.length ? el('td', { class: 'clock-side', rowspan: rows }) : null),
+    cell: date => {
+      const period = periods.find(p => p.from === date);
+      if (!period) return null;
+      const name = period.summer ? 'Daylight saving time' : 'Standard time';
+      return el('th', { class: `clock-side${period.summer ? ' summer' : ''}`, scope: 'rowgroup', rowspan: period.rows, title: name },
+        el('span', {}, period.rows >= 6 ? name : period.summer ? 'DST' : ''));
+    },
+    row: date => (periods.length > 1 && periods[1].from === date ? 'clock-change' : ''),
+  };
+}
+const clockFact = clock => clock && `${shortDate(clock.date)}, ${clock.minutes > 0 ? 'forward' : 'back'}`;
+const rowClass = (...names) => names.filter(Boolean).join(' ') || null;
+
 function monthSheet() {
   const [year, number] = choice.month.split('-').map(Number);
   const dates = range(`${choice.month}-01`, new Date(Date.UTC(year, number, 0)).getUTCDate());
   const lines = linesFor(dates);
+  const side = clockSide(dates);
+  const clock = clockIn(dates);
   const sheet = el('article', { class: `sheet month ${choice.ink}` },
     el('header', {}, el('div', {}, el('h1', {}, masjid.name), el('p', {}, contact())), el('h2', {}, monthLabel(choice.month))),
-    facts([['Jumuah', jumuah(dates)]]),
+    facts([['Jumuah', jumuah(dates)], ['Clocks change', clockFact(clock)]]),
     el('table', {},
       el('thead', {},
-        el('tr', {}, el('th', { rowspan: 2 }, 'Date'), el('th', { rowspan: 2 }, 'Day'), ...prayers.flatMap(p => [
+        el('tr', {}, side.head(2), el('th', { rowspan: 2 }, 'Date'), el('th', { rowspan: 2 }, 'Day'), ...prayers.flatMap(p => [
           el('th', { colspan: 2, scope: 'colgroup' }, p), p === 'Fajr' ? el('th', { rowspan: 2 }, 'Sunrise') : null])),
         el('tr', {}, ...prayers.flatMap(() => [el('th', {}, 'Athan'), el('th', {}, 'Iqamah')]))),
-      el('tbody', {}, ...lines.map(l => el('tr', { class: weekday(l.date) === 'Fri' ? 'friday' : null },
-        el('th', { scope: 'row' }, String(Number(l.date.slice(8)))), el('td', {}, weekday(l.date)),
+      el('tbody', {}, ...lines.map(l => el('tr', { class: rowClass(weekday(l.date) === 'Fri' && 'friday', side.row(l.date)) },
+        side.cell(l.date), el('th', { scope: 'row' }, String(Number(l.date.slice(8)))), el('td', {}, weekday(l.date)),
         ...prayers.flatMap(p => [el('td', {}, time(l.row?.[p])), iqamahCell(l, p), p === 'Fajr' ? el('td', { class: 'sunrise' }, time(l.row?.Sunrise)) : null]))))),
     el('footer', {}, shaded(lines)));
   return { sheet, lines };
@@ -138,7 +160,7 @@ function ramadanColumns(lines) {
       ['Iftar', 'Maghrib Athan', athan('Maghrib', { class: 'fast' }), 'fast'], ['Maghrib', 'Iqamah', iqamah('Maghrib')], ['Isha', 'Iqamah', iqamah('Isha')]];
   }
   // An Isha set for a while is written once, down the side of its days
-  const spans = mergedRows(lines.map(l => l.iqamah.Isha), 5);
+  const spans = mergedRows(lines.map(l => l.iqamah.Isha), 5, lines.findIndex(l => l.date === clockIn(lines.map(x => x.date))?.date));
   const isha = l => {
     const rows = spans[l.number - 1];
     if (!rows) return null;
@@ -155,6 +177,7 @@ function ramadanSheet() {
   const columns = ramadanColumns(lines);
   const friday = jumuah(dates);
   const clock = clockIn(dates);
+  const side = clockSide(dates);
   const ornament = choice.design === 'stars' ? rosette : choice.design === 'simple' ? moon : null;
   const sheet = el('article', { class: `sheet ramadan ${choice.design} ${choice.ink}` },
     ...art[choice.design]().map(draws),
@@ -166,10 +189,10 @@ function ramadanSheet() {
         el('p', { class: 'dates' }, `${dateLabel(dates[0])} to ${dateLabel(dates.at(-1))}`)),
       choice.design === 'stars' ? draws(rosette) : null),
     facts([['Jumuah', friday], ['Taraweeh', choice.taraweeh], ['Eid prayer', choice.eid],
-      ['Clocks change', clock && `${shortDate(clock.date)}, ${clock.minutes > 0 ? 'forward' : 'back'}`]]),
+      ['Clocks change', clockFact(clock)]]),
     el('table', {},
-      el('thead', {}, el('tr', {}, ...columns.map(([name, under, , kind]) => el('th', { scope: 'col', class: kind }, name, under ? el('small', {}, under) : null)))),
-      el('tbody', {}, ...lines.map(l => el('tr', { class: [weekday(l.date) === 'Fri' && 'friday', l.date === clock?.date && 'clock-change'].filter(Boolean).join(' ') || null }, ...columns.map(([, , cell]) => cell(l)))))),
+      el('thead', {}, el('tr', {}, side.head(1), ...columns.map(([name, under, , kind]) => el('th', { scope: 'col', class: kind }, name, under ? el('small', {}, under) : null)))),
+      el('tbody', {}, ...lines.map(l => el('tr', { class: rowClass(weekday(l.date) === 'Fri' && 'friday', side.row(l.date)) }, side.cell(l.date), ...columns.map(([, , cell]) => cell(l)))))),
     choice.note ? el('p', { class: 'note' }, choice.note) : null,
     el('footer', {},
       el('p', {}, [friday && 'On Fridays, the Dhuhr column shows the first Jumuah.', choice.times === 'iqamah' && shaded(lines),

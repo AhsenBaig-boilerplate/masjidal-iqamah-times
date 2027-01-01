@@ -90,14 +90,22 @@ export function jumuahPeriods(times) {
 }
 
 /** How many rows each value covers when equal ones in a row are merged; 0 for a row already covered.
- *  Runs shorter than least stay as they are. */
-export function mergedRows(values, least) {
+ *  Runs shorter than least stay as they are, and none crosses the row at split. */
+export function mergedRows(values, least, split = -1) {
   const spans = values.map(() => 1);
   for (let i = 0; i < values.length;) {
     let end = i + 1;
-    while (end < values.length && values[end] === values[i]) end++;
+    while (end < values.length && end !== split && values[end] === values[i]) end++;
     if (values[i] !== null && end - i >= least) spans.fill(0, i, end).splice(i, 1, end - i);
     i = end;
   }
   return spans;
+}
+
+/** The stretches before and after a clock change: [{ from: date, rows, summer }], or [] without one. */
+export function clockPeriods(dates, change) {
+  const split = change ? dates.indexOf(change.date) : -1;
+  if (split < 0) return [];
+  const starts = change.minutes > 0;
+  return [{ from: dates[0], rows: split, summer: !starts }, { from: change.date, rows: dates.length - split, summer: starts }].filter(p => p.rows);
 }

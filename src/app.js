@@ -11,7 +11,7 @@ const [
   { PRAYERS: prayers },
   {
     UPLOAD_KEY, UPLOAD_META_KEY, dailyOffsets, fetchMasjidal, fromLink, getSettings, isUploadActive, loadDailyCopy, loadPublished, loadUpload,
-    masjid, masjidalError, problems, rowsFromDays, saveLinkOnDevice, scheduleFor, seasonalRules, settingsLink, store, theme, today: masjidToday, updateSettings, view: pageView,
+    masjid, masjidalError, problems, rowsFromDays, saveLinkOnDevice, scheduleFor, seasonalRules, settingsLink, store, today: masjidToday, updateSettings, view: pageView,
   },
   { ALL_MONTHS, copyText, createCSVUpload, createMasjidalLegend, createMonthPager, createNotice, createOffsetControls, createOffsetLegend, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, el, monthKey, renderChangeCard, renderClockCard, renderTimetable },
 ] = await Promise.all([
@@ -24,6 +24,7 @@ const [
   import(`./settings.js${version}`),
   import(`./data.js${version}`),
   import(`./timetable-layout.js${version}`),
+  import(`./theme.js${version}`),
 ]);
 
 const embedded = pageView === 'embed';
@@ -63,31 +64,6 @@ debugToggleBtn.addEventListener('click', () => {
   updateDebugButton();
   console.log(`Debug mode ${window.debugEnabled ? 'ENABLED' : 'DISABLED'}`);
 });
-
-// --- Theme Toggle Logic ---
-const themeToggleBtn = document.getElementById('theme-toggle');
-const THEME_KEY = 'timetableTheme';
-const THEME_LABELS = { dark: '🌙 Dark', light: '☀️ Light', system: '🌗 System' };
-function getSystemTheme() {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-let linkTheme = theme; // a link can set the theme, until the button is used
-function applyTheme() {
-  const choice = linkTheme ?? (store.get(THEME_KEY) || 'system');
-  document.documentElement.setAttribute('data-theme', choice === 'system' ? getSystemTheme() : choice);
-  themeToggleBtn.textContent = THEME_LABELS[choice];
-}
-themeToggleBtn.addEventListener('click', () => {
-  const current = linkTheme ?? (store.get(THEME_KEY) || 'system');
-  linkTheme = null;
-  let next = current === 'light' ? 'dark' : current === 'dark' ? 'system' : 'light';
-  store.set(THEME_KEY, next);
-  applyTheme();
-});
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if ((store.get(THEME_KEY) || 'system') === 'system') applyTheme();
-});
-applyTheme();
 
 // --- Config/state ---
 const columnOrders = {
@@ -307,7 +283,7 @@ function renderSection(schedule, today, focusId) {
     prayers, columnOrder, today, formatTime, dayOfWeek, publishedState,
     isWeekStart: date => weekStartOf(date, getSettings().weekStart) === date,
     published: comparing() ? masjidal.days : null,
-    clockChangeDates: clockChanges(schedule[0].row.date, masjid.timeZone, 6).map(c => c.date),
+    clockChanges: clockChanges(schedule[0].row.date, masjid.timeZone, 6),
   });
   const offsetLegend = createOffsetLegend(entries, prayers);
   const pager = createMonthPager(months, selectedMonth, todayMonth, view, (month, id) => {

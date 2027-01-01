@@ -54,6 +54,11 @@ The Ramadan schedule has five designs: Banner, Star border, Night sky, Arch and 
 
 Iqamah on it comes from Masjidal, so enter the times there; nothing is filled in where Masjidal has none. `RAMADAN` in `src/masjid-config.js` holds the start date once announced, suhoor, Taraweeh, Eid, a note and the design for everyone. The same can be changed on the page, which keeps it in its link.
 
+## Clock changes and dark mode
+When clocks change, the timetable has a heading at that date, and printed sheets group the days under "Standard time" and "Daylight saving time". Dates come from the time zone, so none are hard-coded.
+
+Every page has a light, dark and system theme, remembered on the device (`src/theme.js`). The Masjidal cards follow it through the `dark` class in their own markup; if Masjidal changes that, they go back to the setting in Masjidal. Printed sheets are always light.
+
 ## Masjidal times
 When the page opens, this month and the next are read live from the data service behind Masjidal's own widget (`src/live.js`), so a refresh always shows the latest. The service is not fully documented, so if it cannot be read, the daily copy below is shown instead.
 

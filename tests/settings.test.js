@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_OFFSETS } from '../src/masjid-config.js';
 import { changeMessage, nextChange } from '../src/message.js';
-import { addDays, expectedRamadan, followingAthan, jumuahOnFridays, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear } from '../src/printable.js';
+import { addDays, clockPeriods, expectedRamadan, followingAthan, jumuahOnFridays, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear } from '../src/printable.js';
 import { PRAYERS, keyProblem, readLink, writeLink } from '../src/settings.js';
 import { buildSchedule } from '../src/timetable-calc.js';
 import { parseCSV } from '../src/timetable-utils.js';
@@ -86,6 +86,11 @@ test('printed Iqamah comes from one source only, with gaps and mistakes reported
   assert.deepEqual(jumuahPeriods(found.times), [{ from: '2027-02-12', times: [750, 790] }, { from: '2027-02-26', times: [810] }]);
   assert.deepEqual(mergedRows([5, 5, 5, 7, 7, null, null, null], 3), [3, 0, 0, 1, 1, 1, 1, 1]);
   assert.deepEqual(mergedRows([], 3), []);
+  assert.deepEqual(mergedRows([5, 5, 5, 5, 5, 5], 3, 3), [3, 0, 0, 3, 0, 0], 'a clock change always splits');
+  const days = ['2027-03-12', '2027-03-13', '2027-03-14', '2027-03-15', '2027-03-16'];
+  assert.deepEqual(clockPeriods(days, { date: '2027-03-14', minutes: 60 }), [{ from: '2027-03-12', rows: 2, summer: false }, { from: '2027-03-14', rows: 3, summer: true }]);
+  assert.deepEqual(clockPeriods(days, { date: '2027-03-12', minutes: -60 }), [{ from: '2027-03-12', rows: 5, summer: false }]);
+  assert.deepEqual(clockPeriods(days, undefined), []);
 });
 
 test('Iqamah that only follows Athan is not marked as new, but a real change is', () => {

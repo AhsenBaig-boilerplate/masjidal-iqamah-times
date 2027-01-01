@@ -17,12 +17,8 @@ const [
   import(`./data.js${version}`),
   import(`./timetable-layout.js${version}`),
   import(`./timetable-utils.js${version}`),
+  import(`./theme.js${version}`),
 ]);
-
-const dark = window.matchMedia('(prefers-color-scheme: dark)');
-const applyTheme = () => document.documentElement.setAttribute('data-theme', dark.matches ? 'dark' : 'light');
-dark.addEventListener('change', applyTheme);
-applyTheme();
 
 const { settings: given } = readLink(location.search, location.hash);
 const start = given?.guest ? given : { offsets: DEFAULT_OFFSETS, thresholds: {}, overrides: {}, weekStart: 'Sunday', seasons: [] };

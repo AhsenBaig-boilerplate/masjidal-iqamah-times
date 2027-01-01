@@ -1,5 +1,5 @@
 /* --- Theme --- */
-/* app.js always sets data-theme on <html>, so nothing here needs prefers-color-scheme. */
+/* Every page sets data-theme on <html> before it is drawn, so nothing here needs prefers-color-scheme. */
 :root {
   --page: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
   --surface: #ffffff;
@@ -384,6 +384,17 @@ select {
 .prayer-table tbody tr.month-row th {
   background: var(--subhead);
   text-align: left;
+}
+.prayer-table tbody tr.clock-row th {
+  border-top: 3px solid var(--sunrise-text);
+  background: var(--sunrise);
+  color: var(--sunrise-text);
+  text-align: left;
+}
+.prayer-table .clock-row span {
+  position: sticky;
+  left: 10px;
+  font-weight: 700;
 }
 .prayer-table .month-row span {
   position: sticky;

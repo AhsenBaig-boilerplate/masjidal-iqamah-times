@@ -89,7 +89,7 @@ export function offsetFeedback(p) {
 }
 
 /** Render schedule entries (see buildSchedule) as a table inside a scroll container. */
-export function renderTimetable(entries, { prayers, columnOrder, today, published = null, clockChangeDates = [], isWeekStart = () => false, publishedState = () => 'ok', formatTime, dayOfWeek }) {
+export function renderTimetable(entries, { prayers, columnOrder, today, published = null, clockChanges = [], isWeekStart = () => false, publishedState = () => 'ok', formatTime, dayOfWeek }) {
 	const time = minutes => formatTime(minutes) || '—';
 	// Masjidal's own Iqamah sits beside ours, for the prayers it publishes one for
 	const columnsFor = Object.fromEntries(prayers.map(prayer => [prayer,
@@ -141,6 +141,11 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 			body.append(el('tr', { class: 'month-row' },
 				el('th', { colspan: columnCount, scope: 'colgroup' }, el('span', {}, monthLabel(date)))));
 		}
+		const clock = clockChanges.find(c => c.date === date);
+		if (clock) {
+			body.append(el('tr', { class: 'clock-row' },
+				el('th', { colspan: columnCount, scope: 'colgroup' }, el('span', {}, `⏰ ${clockTitle(clock)}: clocks go ${clockMove(clock)}`))));
+		}
 		const day = dayOfWeek(date);
 		const isToday = date === today;
 		const tr = el('tr', {
@@ -148,8 +153,7 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 			'aria-current': isToday ? 'date' : null,
 		},
 			el('td', { class: 'date-cell' }, String(Number(date.slice(8)))),
-			el('td', {}, DAYS[day], clockChangeDates.includes(date)
-				? el('span', { class: 'offset-icon', role: 'img', title: 'Clocks change today', 'aria-label': 'Clocks change today' }, ' ⏰') : null));
+			el('td', {}, DAYS[day]));
 
 		for (const prayer of prayers) {
 			const p = entry.prayers[prayer];
@@ -190,15 +194,18 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 		el('table', { class: 'prayer-table' }, el('thead', {}, topRow, subRow), body));
 }
 
+export const clockTitle = change => `Daylight saving time ${change.minutes > 0 ? 'starts' : 'ends'}`;
+const clockMove = change => `${change.minutes > 0 ? 'forward' : 'back'} ${Math.abs(change.minutes) === 60 ? '1 hour' : `${Math.abs(change.minutes)} minutes`}`;
+
 /** Card for the next clock change. shift lists each prayer's Athan the day before and on the day. */
 export function renderClockCard(target, { next, following, days, shift }) {
 	if (!next) { target.replaceChildren(); return; }
 	const direction = change => (change.minutes > 0 ? 'forward' : 'back');
 	const when = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
 	target.replaceChildren(el('section', { class: 'clock-card', 'aria-label': 'Daylight saving time' },
-		el('h3', {}, next.minutes > 0 ? '⏰ Daylight saving time starts' : '⏰ Daylight saving time ends'),
+		el('h3', {}, `⏰ ${clockTitle(next)}`),
 		el('p', { class: 'clock-date' }, `${DAYS[new Date(`${next.date}T00:00:00Z`).getUTCDay()]}, ${dateLabel(next.date)}`),
-		el('p', {}, `${when}, clocks go ${direction(next)} ${Math.abs(next.minutes) === 60 ? '1 hour' : `${Math.abs(next.minutes)} minutes`} overnight.`),
+		el('p', {}, `${when}, clocks go ${clockMove(next)} overnight.`),
 		shift.length ? el('table', {},
 			el('caption', {}, 'Athan times'),
 			el('thead', {}, el('tr', {}, ...['Prayer', 'Day before', 'From that day'].map(h => el('th', { scope: 'col' }, h)))),
