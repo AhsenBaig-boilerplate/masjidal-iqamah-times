@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_OFFSETS } from '../src/masjid-config.js';
 import { changeMessage, nextChange } from '../src/message.js';
-import { addDays, expectedRamadan, jumuahTimes, printLines, printProblems, ramadanYear } from '../src/printable.js';
+import { addDays, expectedRamadan, followingAthan, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear } from '../src/printable.js';
 import { PRAYERS, keyProblem, readLink, writeLink } from '../src/settings.js';
 import { buildSchedule } from '../src/timetable-calc.js';
 import { parseCSV } from '../src/timetable-utils.js';
@@ -77,5 +77,26 @@ test('printed Iqamah comes from one source only, with gaps and mistakes reported
   assert.deepEqual(printProblems(ours, PRAYERS), { noAthan: [], noIqamah: [], early: [] });
   assert.deepEqual(printProblems(printLines(['2040-01-01'], { schedule, source: 'timetable', prayers: PRAYERS }), PRAYERS).noAthan, ['2040-01-01']);
   assert.equal(addDays('2027-02-28', 1), '2027-03-01');
-  assert.deepEqual(jumuahTimes(['2027-02-11', '2027-02-12'], { '2027-02-11': { Jumuah: [700] }, '2027-02-12': { Jumuah: [750, 790] } }), [750, 790]);
+  const fridays = { '2027-02-11': { Jumuah: [700] }, '2027-02-12': { Jumuah: [750, 790] }, '2027-02-19': { Jumuah: [750, 790] }, '2027-02-26': { Jumuah: [810] } };
+  assert.deepEqual(jumuahPeriods(Object.keys(fridays), fridays), [{ from: '2027-02-12', times: [750, 790] }, { from: '2027-02-26', times: [810] }]);
+  assert.deepEqual(mergedRows([5, 5, 5, 7, 7, null, null, null], 3), [3, 0, 0, 1, 1, 1, 1, 1]);
+  assert.deepEqual(mergedRows([], 3), []);
+});
+
+test('Iqamah that only follows Athan is not marked as new, but a real change is', () => {
+  const weekly = PRAYERS.filter(p => p !== 'Maghrib');
+  const dates = Array.from({ length: 25 }, (_, i) => addDays('2027-02-04', i));
+  const byDate = new Map(rows.map(r => [r.date, r]));
+  const gap = { Fajr: 20, Dhuhr: 20, Asr: 10, Maghrib: 10, Isha: 10 };
+  const set = { Fajr: 370, Dhuhr: 745, Asr: 910, Isha: 1125 };
+  // Set times until February 5, then Athan plus a fixed gap
+  const published = Object.fromEntries(dates.map(d => [d, Object.fromEntries(PRAYERS.map(p => [p, { iqamah: d < '2027-02-06' && set[p] ? set[p] : byDate.get(d)[p] + gap[p] }]))]));
+  const lines = printLines(dates, { schedule, published, source: 'masjidal', prayers: PRAYERS, daily: ['Maghrib'] });
+  assert.deepEqual(lines.filter(l => l.changed.length).map(l => [l.date, l.changed]), [['2027-02-06', weekly]]);
+  assert.deepEqual(followingAthan(lines, weekly), ['Fajr', 'Asr', 'Isha']);
+  const ours = printLines(dates, { schedule, source: 'timetable', prayers: PRAYERS, daily: ['Maghrib'] });
+  assert.deepEqual(followingAthan(ours, weekly), []);
+  assert.deepEqual(ours.filter(l => l.changed.length).map(l => l.date), ['2027-02-07', '2027-02-14', '2027-02-21', '2027-02-28']);
+  const spring = printLines(['2027-03-14'], { schedule, source: 'timetable', prayers: PRAYERS, daily: ['Maghrib'] });
+  assert.deepEqual(spring[0].changed, weekly, 'a clock change is marked');
 });

@@ -3,6 +3,7 @@ export const MASJID = {
   name: 'Masjid Visalia',
   address: '1317 S Divisadero St, Visalia, CA 93277',
   website: 'www.masjidvisalia.com',
+  phone: '559-732-9973',
 };
 export const TIMEZONE = 'America/Los_Angeles';
 export const MASJIDAL_ID = 'QL0BWbdZ';
@@ -17,6 +18,11 @@ export const DAILY_PRAYERS = ['Maghrib'];
 export const SEASONAL_RULES = [
   { prayer: 'Isha', from: '12-19', to: '01-16', time: '6:30 PM' },
 ];
-// The printable Ramadan schedule. Without a start date the expected one is worked out from the Umm
-// al-Qura calendar; set it (YYYY-MM-DD) once the masjid has announced it. Iqamah comes from Masjidal.
-export const RAMADAN = { start: '', days: 30, taraweeh: '', note: '' };
+// The printable Ramadan schedule, as it opens; all of this can also be changed on the page.
+//   start: YYYY-MM-DD once announced. Empty uses the expected date from the Umm al-Qura calendar.
+//   days: 29 or 30. suhoor: minutes before Fajr Athan that suhoor ends.
+//   times: 'athan' for Athan with the Isha Iqamah, or 'iqamah' for the Iqamah of every prayer.
+//   design: 'banner', 'stars', 'night', 'arch' or 'simple'. ink: 'color' or 'bw'.
+export const RAMADAN = {
+  start: '', days: 30, suhoor: 5, times: 'athan', taraweeh: 'Right after Isha', eid: '', note: '', design: 'banner', ink: 'color',
+};

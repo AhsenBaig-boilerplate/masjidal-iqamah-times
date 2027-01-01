@@ -22,9 +22,10 @@ export function expectedRamadan(today) {
 export const ramadanYear = start => hijriDate(addDays(start, 10)).year;
 
 /**
- * One line per date: { date, number, row, iqamah: { [prayer]: minutes|null }, changed: [prayer] }.
+ * One line per date: { date, number, row, iqamah: { [prayer]: minutes|null }, changed: [prayer], follows: [prayer] }.
  * source is 'masjidal' for the Iqamah published there, or 'timetable' for ours. The two are never
- * mixed: a time the chosen source lacks is null. Prayers in daily are not marked as changed.
+ * mixed: a time the chosen source lacks is null. Changes that only follow Athan from one day to the
+ * next are not marked, and nor are prayers in daily.
  */
 export function printLines(dates, { schedule, published, source, prayers, daily = [] }) {
   const entries = new Map(schedule.map(e => [e.row.date, e]));
@@ -32,15 +33,19 @@ export function printLines(dates, { schedule, published, source, prayers, daily 
     const value = source === 'masjidal' ? published?.[date]?.[prayer]?.iqamah : entries.get(date)?.prayers[prayer].iqamah;
     return [prayer, Number.isFinite(value) ? value : null];
   }));
+  const athanMove = (date, prayer) => entries.get(date)?.row[prayer] - entries.get(addDays(date, -1))?.row[prayer];
   return dates.map((date, i) => {
     const iqamah = iqamahOn(date);
     const before = iqamahOn(addDays(date, -1));
+    const moved = prayers.filter(p => iqamah[p] !== null && before[p] !== null && iqamah[p] !== before[p]);
+    const follows = moved.filter(p => iqamah[p] - before[p] === athanMove(date, p) && Math.abs(iqamah[p] - before[p]) < 5);
     return {
       date,
       number: i + 1,
       row: entries.get(date)?.row ?? null,
       iqamah,
-      changed: prayers.filter(p => !daily.includes(p) && iqamah[p] !== null && before[p] !== null && iqamah[p] !== before[p]),
+      changed: moved.filter(p => !daily.includes(p) && !follows.includes(p)),
+      follows,
     };
   });
 }
@@ -53,14 +58,29 @@ export function printProblems(lines, prayers) {
   return { noAthan, noIqamah, early };
 }
 
-/** The Jumuah times published most often on the Fridays shown, in minutes. */
-export function jumuahTimes(dates, published) {
-  const counts = new Map();
+/** Prayers whose Iqamah moves with Athan from day to day, instead of being set for a while. */
+export const followingAthan = (lines, prayers) => prayers.filter(p => lines.filter(l => l.follows.includes(p)).length >= 3);
+
+/** Jumuah on the Fridays shown, as [{ from: date, times: [minutes] }], with an entry for each change. */
+export function jumuahPeriods(dates, published) {
+  const periods = [];
   for (const date of dates) {
     const times = published?.[date]?.Jumuah;
     if (!times?.length || new Date(`${date}T00:00:00Z`).getUTCDay() !== 5) continue;
-    counts.set(times.join(), (counts.get(times.join()) ?? 0) + 1);
+    if (periods.at(-1)?.times.join() !== times.join()) periods.push({ from: date, times });
   }
-  const [best] = [...counts].sort((a, b) => b[1] - a[1]);
-  return best ? best[0].split(',').map(Number) : [];
+  return periods;
+}
+
+/** How many rows each value covers when equal ones in a row are merged; 0 for a row already covered.
+ *  Runs shorter than least stay as they are. */
+export function mergedRows(values, least) {
+  const spans = values.map(() => 1);
+  for (let i = 0; i < values.length;) {
+    let end = i + 1;
+    while (end < values.length && values[end] === values[i]) end++;
+    if (values[i] !== null && end - i >= least) spans.fill(0, i, end).splice(i, 1, end - i);
+    i = end;
+  }
+  return spans;
 }

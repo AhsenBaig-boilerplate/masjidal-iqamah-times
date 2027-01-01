@@ -48,7 +48,11 @@ A link can carry every setting, so there are no accounts or files to look after.
 The masjid must first add this site to the key's allowed domains on Masjidal. Keys starting with `msj_sk_` are private and are refused. Masjidal shares last month, this month and the next, so another masjid sees three months at a time.
 
 ## Printing
-`print.html` prints a month or the Ramadan schedule on one Letter or A4 page. The Ramadan schedule takes Iqamah from Masjidal, so enter the times there; nothing is filled in where Masjidal has none. The first day is the expected one until `RAMADAN` in `src/masjid-config.js` gives the announced date. Taraweeh, the number of days and a note can be set there for everyone, or on the page, which keeps them in its link.
+`print.html` prints a month or the Ramadan schedule on one Letter or A4 page, in color or in a separate black-and-white version.
+
+The Ramadan schedule has five designs: Banner, Star border, Night sky, Arch and Simple. It shows Athan with the Isha Iqamah, as on the masjid's own flyers, or the Iqamah of every prayer. Jumuah takes the place of Dhuhr on Fridays, and an Isha set for several days is written once.
+
+Iqamah on it comes from Masjidal, so enter the times there; nothing is filled in where Masjidal has none. `RAMADAN` in `src/masjid-config.js` holds the start date once announced, suhoor, Taraweeh, Eid, a note and the design for everyone. The same can be changed on the page, which keeps it in its link.
 
 ## Masjidal times
 When the page opens, this month and the next are read live from the data service behind Masjidal's own widget (`src/live.js`), so a refresh always shows the latest. The service is not fully documented, so if it cannot be read, the daily copy below is shown instead.
