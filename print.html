@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Printable Iqamah times</title>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Amiri:wght@700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Playfair+Display:wght@700&family=Amiri:wght@400;700&display=swap">
   <link rel="stylesheet" href="./print.css?v=dev">
   <script>
     // Deploy replaces "dev" with the commit, so files are cached until they change. Fetching every
@@ -13,7 +13,7 @@
     (function () {
       var version = 'dev';
       if (version === 'dev') version += Date.now(); // running locally: never cache
-      ['data', 'dst', 'live', 'masjid-config', 'print', 'printable', 'settings', 'timetable-calc', 'timetable-layout', 'timetable-utils'].forEach(function (name) {
+      ['data', 'dst', 'live', 'masjid-config', 'print', 'print-art', 'printable', 'settings', 'timetable-calc', 'timetable-layout', 'timetable-utils'].forEach(function (name) {
         var link = document.createElement('link');
         link.rel = 'modulepreload';
         link.href = './src/' + name + '.js?v=' + version;

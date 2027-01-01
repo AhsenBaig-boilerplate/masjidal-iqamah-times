@@ -44,50 +44,171 @@ button, input, select { font: inherit; }
 .notice-warning { background: #fef3c7; }
 .notice-error { background: #fee2e2; }
 
-#sheet { max-width: 860px; margin: 0 auto 32px; overflow-x: auto; }
+/* --- Sheets: measured in mm and pt, so the page on screen is what comes out of the printer --- */
+#sheet { max-width: 216mm; margin: 0 auto 32px; overflow-x: auto; }
 .sheet {
-  min-width: 720px;
-  padding: 24px;
-  background: #fff;
-  font-size: 12px;
+  --paper: #fff;
+  --main: #14532d;
+  --head: var(--tint);
+  --head-text: var(--main);
+  --fast: #fbf3df;
+  --fast-text: #713f12;
+  --fast-head: var(--fast);
+  --fast-head-text: var(--fast-text);
+  --friday: #eef5f0;
+  --soft: #4b5a51;
+  --changed: #d3e8da;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 216mm;
+  height: 277mm; /* a little less than either paper, so it never spills onto a second page */
+  padding: 10mm;
+  background: var(--paper);
+  font-size: 9.5pt;
   font-variant-numeric: tabular-nums;
+  line-height: 1.25;
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
 }
 .sheet h1, .sheet h2, .sheet p, .facts, .facts dd { margin: 0; }
-.sheet header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.sheet table { width: 100%; border-collapse: collapse; }
-.sheet th, .sheet td { padding: 3.5px 4px; border: 1px solid var(--line); text-align: center; white-space: nowrap; }
-.sheet thead th { background: var(--tint); color: var(--green); font-weight: 700; }
-.sheet tbody tr.friday > * { background: var(--tint); }
-.sheet td.iqamah { font-weight: 700; }
-.sheet td.iqamah.changed { background: #d3e8da; box-shadow: inset 0 0 0 1px var(--green); }
-.sheet td.sunrise { color: #57665d; }
-.sheet footer { display: flex; justify-content: space-between; gap: 16px; margin-top: 8px; color: #4b5a51; font-size: 10px; }
-.facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 10px 0; }
-.facts div { display: flex; gap: 6px; }
-.facts dt { color: var(--green); font-weight: 700; }
+.sheet header { display: flex; align-items: center; justify-content: space-between; gap: 5mm; }
+.sheet table { flex: 1 1 auto; width: 100%; border-collapse: collapse; line-height: 1.15; } /* rows share the height left over */
+.sheet th, .sheet td { padding: 0.4mm 1mm; border: 0.25mm solid var(--line); text-align: center; white-space: nowrap; }
+.sheet thead th { background: var(--head); color: var(--head-text); font-weight: 700; }
+.sheet thead small { display: block; font-size: 7pt; font-weight: 400; }
+.sheet tbody tr.friday > * { background: var(--friday); }
+.sheet td.iqamah, .sheet td.jumuah { font-weight: 700; }
+.sheet td.iqamah.changed { background: var(--changed); box-shadow: inset 0 0 0 0.3mm var(--main); }
+.sheet td.sunrise { color: var(--soft); }
+.sheet footer { margin-top: auto; padding-top: 2mm; color: var(--soft); font-size: 8pt; line-height: 1.2; }
+.facts { display: flex; flex-wrap: wrap; gap: 1mm 8mm; margin: 2.5mm 0; }
+.facts div { display: flex; gap: 1.5mm; }
+.facts dt { color: var(--main); font-weight: 700; }
+.note { margin-top: 2mm !important; padding: 1.5mm 3mm; border: 0.25mm solid var(--line); font-size: 9pt; }
 
-.month h1 { color: var(--green); font-size: 22px; }
-.month h2 { font-size: 22px; white-space: nowrap; }
+/* Black and white is its own version, not the colors turned gray: white paper, black lines, weight and
+   a few solid blocks. The grays used are light enough for an office printer or a copier. */
+.sheet.bw {
+  --ink: #000;
+  --main: #000;
+  --line: #777;
+  --soft: #222;
+  --head: #fff;
+  --head-text: #000;
+  --fast: #ececec;
+  --fast-text: #000;
+  --fast-head: #000;
+  --fast-head-text: #fff;
+  --friday: #fff;
+  --changed: #fff;
+  color: #000;
+}
+.sheet.bw tbody tr.friday > * { border-top: 0.5mm solid #000; border-bottom: 0.5mm solid #000; }
 
-.ramadan header { padding: 14px 20px; border: 2px solid var(--green); border-bottom: 4px double var(--gold); border-radius: 14px 14px 0 0; }
-.ramadan header > div { flex: 1; }
-.ramadan header svg { flex: none; width: 58px; fill: var(--gold); }
-.ramadan h1 { color: var(--green); font-size: 30px; line-height: 1.15; }
-.ramadan .masjid { color: var(--gold); font-size: 15px; font-weight: 700; }
-.ramadan .arabic { color: var(--green); font-family: Amiri, 'Times New Roman', serif; font-size: 34px; line-height: 1.3; }
-.ramadan td.fast, .ramadan thead th.fast { background: var(--gold-tint); color: #713f12; font-weight: 700; }
-.ramadan .note { margin-top: 8px; padding: 6px 10px; border-left: 3px solid var(--gold); background: var(--gold-tint); white-space: pre-line; }
+.month h1 { color: var(--main); font-size: 17pt; }
+.month h2 { font-size: 17pt; white-space: nowrap; }
+
+/* --- Ramadan: shared by every design --- */
+.ramadan h1, .ramadan .masjid, .ramadan .arabic { font-family: Amiri, 'Times New Roman', serif; }
+.ramadan h1 { display: flex; align-items: center; justify-content: center; gap: 6mm; font-size: 25pt; line-height: 1.1; }
+.ramadan .arabic { font-weight: 400; }
+.ramadan .title { position: relative; flex: 1; text-align: center; }
+.ramadan .masjid { font-size: 15pt; font-weight: 700; line-height: 1.2; }
+.ramadan .dates { margin-top: 0.8mm !important; font-size: 9.5pt; }
+.ramadan .facts { justify-content: center; }
+.ramadan td.fast { background: var(--fast); color: var(--fast-text); font-weight: 700; }
+.ramadan thead th.fast { background: var(--fast-head); color: var(--fast-head-text); }
+.ramadan tbody tr.friday > td.fast { background: var(--fast); }
+.ramadan footer { text-align: center; }
+.ramadan .contact { margin-top: 1mm; font-weight: 600; }
+.art { display: block; flex: none; fill: currentColor; }
+
+.ramadan td.merged { background: var(--friday); }
+.ramadan td.merged span { writing-mode: vertical-rl; font-size: 1.35em; letter-spacing: 0.12em; }
+.ramadan tr.clock-change > * { border-top: 0.7mm solid var(--main); }
+
+/* Banner: crimson, navy and tan, after the masjid's 2026 schedule */
+.banner { --main: #1b2c5c; --red: #9b2d30; --tan: #d9b48c; --art-sky: #9b2d30; --art-strong: #e3c08f; --line: #e0c7a8; --head: #1b2c5c; --head-text: #f3dcbc; --fast: #ebd3b6; --fast-text: #16244d; --fast-head: #9b2d30; --fast-head-text: #fff; --friday: #faf4ec; --changed: #f0dfc8; padding-inline: 24mm; }
+.banner .lattice { position: absolute; top: 10mm; left: 10mm; width: calc(100% - 20mm); height: calc(100% - 20mm); color: var(--tan); }
+.banner .banner-shape { position: absolute; top: 10mm; left: 50%; width: 104mm; height: 37mm; transform: translateX(-50%); }
+.banner header { height: 38mm; padding-bottom: 8mm; color: #fff; }
+.banner .masjid, .banner h1 { font-family: 'Playfair Display', Amiri, serif; }
+.banner .masjid { font-size: 19pt; }
+.banner h1 { color: var(--art-strong); font-size: 15pt; }
+.banner h1 .arabic { font-size: 17pt; }
+.banner .facts { color: var(--main); }
+.banner .facts dt { color: var(--red); }
+.banner .contact { margin-inline: -6mm; padding: 2.5mm; background: var(--red); color: #fff; }
+.banner.bw { --red: #000; --tan: #666; --art-sky: #fff; --art-strong: #000; --line: #999; }
+.banner.bw header, .banner.bw h1 { color: #000; }
+.banner.bw .banner-shape { background: none; }
+.banner.bw thead th { border-block: 0.6mm solid #000; }
+.banner.bw .contact { border-top: 0.6mm solid #000; background: #fff; color: #000; }
+
+/* Star border: teal and navy, after the masjid's 2025 schedule */
+.stars { --main: #17355c; --accent: #0f766e; --line: #d5e5e5; --head: #0f766e; --head-text: #fff; --fast: #e4eef7; --fast-text: #17355c; --fast-head: #17355c; --fast-head-text: #fff; --friday: #eef7f6; --changed: #cfe8e5; padding-inline: 22mm; }
+.stars .star-column { position: absolute; top: 10mm; bottom: 10mm; left: 10mm; width: 9mm; height: calc(100% - 20mm); color: #7fbdb7; }
+.stars .star-column + .star-column { right: 10mm; left: auto; }
+.stars header { color: var(--main); }
+.stars .rosette { width: 19mm; color: var(--accent); }
+.stars .masjid { font-size: 23pt; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 0.4mm solid var(--accent); }
+.stars h1 { margin-top: 1.5mm !important; font-size: 17pt; }
+.stars th, .stars td { border-width: 0.25mm 0; }
+.stars footer { margin-top: auto; }
+.stars .contact { padding: 2mm; border-radius: 1.5mm; background: var(--accent); color: #fff; }
+.stars.bw { --accent: #000; --line: #999; }
+.stars.bw .star-column { color: #444; }
+.stars.bw thead th { border-block: 0.6mm solid #000; }
+.stars.bw .contact { border-top: 0.6mm solid #000; border-radius: 0; background: none; color: #000; }
+
+/* Night sky: lanterns, crescent and a skyline */
+.night { --main: #1e2a5a; --art-sky: #1e2a5a; --art-skyline: #0d1433; --art-strong: #f2c55c; --art-line: #f2c55c; --art-glow: #fff3cf; --line: #d3d6e4; --head: #e6e8f4; --fast: #fdf1d3; --fast-text: #5b3a00; --fast-head: #f2c55c; --fast-head-text: #1e2a5a; --friday: #f1f2fa; --changed: #dfe3f5; }
+.night .night-sky { position: absolute; top: 10mm; left: 10mm; width: calc(100% - 20mm); height: 44mm; border-radius: 2mm; }
+.night header { height: 44mm; padding-bottom: 12mm; color: #fff; }
+.night h1 { color: #fff; }
+.night .masjid { color: var(--art-strong); }
+.night.bw { --art-sky: #fff; --art-skyline: #000; --art-strong: #000; --art-line: #000; --art-glow: #fff; }
+.night.bw header, .night.bw h1 { color: #000; }
+.night.bw .night-sky { border: 0.5mm solid #000; }
+
+/* Arch: a framed page under a mihrab */
+.arch { --main: #14532d; --gold: #8a5a06; --art-sky: #14532d; --art-strong: #c8962e; --art-line: #4f8a63; --line: #dcd6c2; --head: #14532d; --head-text: #fff; --fast: #fbf3df; --fast-head: #c8962e; --fast-head-text: #1d1300; --friday: #eff5f0; }
+.sheet.arch::before { content: ''; position: absolute; inset: 10mm; border: 0.9mm double var(--art-strong); border-width: 1.2mm; }
+.sheet.arch { padding: 13mm 15mm; }
+.arch .arch-shape { position: absolute; top: 11.2mm; left: 11.2mm; width: calc(100% - 22.4mm); height: 44mm; }
+.arch header { height: 42mm; padding: 11mm 36mm 0; }
+.arch h1 { color: var(--main); font-size: 22pt; }
+.arch .masjid { color: var(--gold); }
+.arch th, .arch td { border-width: 0.25mm 0; }
+.arch.bw { --gold: #000; --art-sky: #fff; --art-strong: #000; --art-line: #555; --line: #999; }
+.arch.bw thead th { border-block: 0.6mm solid #000; }
+
+/* Simple: no pattern, the largest times and the least ink */
+.simple { --gold: #a16207; font-size: 10.5pt; }
+.simple header { padding: 3mm 6mm; border: 0.5mm solid var(--main); border-bottom: 1.2mm double var(--gold); border-radius: 4mm 4mm 0 0; }
+.simple .moon { width: 15mm; color: var(--gold); }
+.simple .title { padding-right: 15mm; }
+.simple h1 { color: var(--main); }
+.simple .masjid { color: var(--gold); }
+.simple.bw { --gold: #000; }
 
 @page { size: portrait; margin: 10mm; }
 @media print {
   body { background: none; }
   #controls { display: none; }
-  #sheet { max-width: none; margin: 0; overflow: visible; }
-  .sheet { min-width: 0; padding: 0; font-size: 9.5pt; }
-  .sheet { line-height: 1.25; }
-  .sheet th, .sheet td { padding: 0.95mm 1mm; }
-  .sheet footer { font-size: 7.5pt; }
+  #sheet { max-width: none; margin: 0; padding: 0 0.4mm; overflow: visible; }
+  .sheet, .sheet.arch { width: auto; height: 257mm; }
+  .sheet { padding: 0; }
+  .sheet.stars { padding: 0 12mm; }
+  .sheet.banner { padding: 0 14mm; }
+  .banner .lattice { top: 0; left: 0; width: 100%; height: 100%; }
+  .banner .banner-shape { top: 0; }
+  .sheet.arch { padding: 3mm 5mm; }
+  .stars .star-column { top: 0; left: 0; height: 100%; }
+  .stars .star-column + .star-column { right: 0; }
+  .night .night-sky { top: 0; left: 0; width: 100%; }
+  .sheet.arch::before { inset: 0; }
+  .arch .arch-shape { top: 1.2mm; left: 1.2mm; width: calc(100% - 2.4mm); }
   .sheet tr { break-inside: avoid; }
 }
