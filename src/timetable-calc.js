@@ -2,13 +2,13 @@
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_START_INDEX = { Sunday: 0, Monday: 1, Saturday: 6 };
-const SLOT = 5; // Iqamah times land on 5-minute marks
+const DEFAULT_ROUND = 5; // Iqamah times land on multiples of this many minutes
 const MIN_GAP = 5; // least minutes between Athan and Iqamah however wide the Early limit is set
 const CLOCK_CHANGE_MINUTES = 30; // Dhuhr drifts under a minute a day; a jump this big is DST
 
 export const DEFAULT_THRESHOLD = { neg: -2, pos: 3 };
 
-const ceilSlot = minutes => Math.ceil(minutes / SLOT) * SLOT;
+const ceilTo = (minutes, step) => Math.ceil(minutes / step) * step;
 const toUTC = dateKey => Date.parse(`${dateKey}T00:00:00Z`);
 
 export const dayOfWeek = dateKey => new Date(toUTC(dateKey)).getUTCDay();
@@ -37,14 +37,14 @@ export function groupWeeks(rows, weekStart) {
 }
 
 /**
- * The 5-minute mark that suits a week best. first and last are the earliest and latest target times
+ * The multiple of step minutes that suits a week best. first and last are the earliest and latest target times
  * (Athan + offset) in the week. No mark before earliest is considered, so the Early limit holds on
  * every day; Late gives way in weeks where Athan moves too far for both, by as little as possible.
  * Ties go to the mark closest to the middle of the week's targets, then to the later one.
  */
-function closestSlot(first, last, late, earliest) {
+function closestSlot(first, last, late, earliest, step) {
   let best = null;
-  for (let slot = ceilSlot(earliest); slot <= Math.max(ceilSlot(earliest), ceilSlot(last)); slot += SLOT) {
+  for (let slot = ceilTo(earliest, step); slot <= Math.max(ceilTo(earliest, step), ceilTo(last, step)); slot += step) {
     const overstep = Math.max(0, slot - first - late);
     const distance = Math.abs(slot - (first + last) / 2);
     if (!best || overstep < best.overstep || (overstep === best.overstep && distance <= best.distance)) best = { slot, overstep, distance };
@@ -56,7 +56,7 @@ function closestSlot(first, last, late, earliest) {
  * One Iqamah time for a prayer for a whole week.
  * Returns { iqamah, moved }; moved is true when it had to be pushed later to clear an Athan.
  */
-export function weeklyIqamah(athanTimes, { offset, threshold, fixed }) {
+export function weeklyIqamah(athanTimes, { offset, threshold, fixed, round = DEFAULT_ROUND }) {
   const valid = athanTimes.filter(Number.isFinite);
   const latest = Math.max(...valid);
   let iqamah;
@@ -64,13 +64,13 @@ export function weeklyIqamah(athanTimes, { offset, threshold, fixed }) {
     iqamah = fixed;
   } else if (valid.length) {
     const leastGap = Math.max(offset + threshold.neg, Math.min(offset, MIN_GAP));
-    iqamah = closestSlot(Math.min(...valid) + offset, latest + offset, threshold.pos, latest + leastGap);
+    iqamah = closestSlot(Math.min(...valid) + offset, latest + offset, threshold.pos, latest + leastGap, round);
   } else {
     return { iqamah: null, moved: false };
   }
   // Never before the Athan on any day. Settled for the week as a whole, so the time shown in the
   // merged cell is the same one each day's offset is measured from.
-  if (valid.length && iqamah < latest) return { iqamah: ceilSlot(latest + SLOT), moved: true };
+  if (valid.length && iqamah < latest) return { iqamah: ceilTo(latest + MIN_GAP, round), moved: true };
   return { iqamah, moved: false };
 }
 
@@ -103,7 +103,7 @@ export function iqamahChanges(entries, prayers, fromDate) {
  *   { row, week, prayers: { [prayer]: { athan, raw, iqamah, offset, min, max, fixed, moved, season } } }
  * season is 'used', 'skipped' (it would have been before Athan) or null.
  */
-export function buildSchedule(rows, { prayers, weekStart, offsets, thresholds = {}, fixedTimes = {}, daily = [], seasons = [] }) {
+export function buildSchedule(rows, { prayers, weekStart, offsets, thresholds = {}, fixedTimes = {}, daily = [], seasons = [], round = DEFAULT_ROUND }) {
   const seasonFor = (row, prayer) => {
     const rule = seasons.findLast(s => s.prayer === prayer && Number.isFinite(s.minutes) && inSeason(row.date, s));
     if (!rule) return { season: null };
@@ -120,7 +120,7 @@ export function buildSchedule(rows, { prayers, weekStart, offsets, thresholds = 
         min: offset + threshold.neg,
         max: offset + threshold.pos,
         fixed: Number.isFinite(fixed),
-        ...weeklyIqamah(weekRows.filter(r => seasonFor(r, prayer).season !== 'used').map(r => r[prayer]), { offset, threshold, fixed }),
+        ...weeklyIqamah(weekRows.filter(r => seasonFor(r, prayer).season !== 'used').map(r => r[prayer]), { offset, threshold, fixed, round }),
       };
     }
     return weekRows.map(row => ({

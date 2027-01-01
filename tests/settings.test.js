@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_OFFSETS } from '../src/masjid-config.js';
 import { changeMessage, nextChange } from '../src/message.js';
-import { addDays, expectedRamadan, followingAthan, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear } from '../src/printable.js';
-import { PRAYERS, keyProblem, readLink, writeLink } from '../src/settings.js';
+import { addDays, clockPeriods, expectedRamadan, followingAthan, jumuahOnFridays, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear, readTimes } from '../src/printable.js';
+import { PRAYERS, keyProblem, readLink, readWords, writeLink, writeWords } from '../src/settings.js';
 import { buildSchedule } from '../src/timetable-calc.js';
-import { parseCSV } from '../src/timetable-utils.js';
+import { parseCSV, parseTime } from '../src/timetable-utils.js';
 
 const KEY = 'msj_pk_abcdefghijklmnopqrstuvwxyz0123456789';
 const { rows } = parseCSV(readFileSync(new URL('../salah_timings.csv', import.meta.url), 'utf8'));
@@ -18,6 +18,7 @@ test('settings survive a round trip through a link', () => {
     offsets: { Fajr: 25, Dhuhr: 15, Asr: 10, Maghrib: 7, Isha: 0 },
     thresholds: Object.fromEntries(PRAYERS.map(p => [p, { neg: -4, pos: 1 }])),
     overrides: { Dhuhr: { useFixed: true, all: '1:30 PM' } },
+    daily: ['Fajr', 'Maghrib'], round: 15, words: { Dhuhr: 'Zuhr', Suhoor: 'Sahur' }, address: '12 Main St, Suite #4', site: 'an-nur.org', phone: '555-0100',
     seasons: [{ prayer: 'Isha', from: '12-19', to: '01-16', time: '6:30 PM' }, { prayer: 'Fajr', from: '2027-02-08', to: '2027-03-09', time: '5:45 AM' }],
   };
   const link = writeLink(settings);
@@ -50,10 +51,13 @@ test('a private server key is refused and never kept', () => {
 test('the next change is found and described', () => {
   const change = nextChange(schedule, PRAYERS.filter(p => p !== 'Maghrib'), '2027-01-15');
   assert.equal(change.date, '2027-01-17');
-  const text = changeMessage({ name: 'Masjid Visalia', change, prayers: PRAYERS, daily: { Maghrib: 10 } });
+  const entry = schedule.find(e => e.row.date === change.date);
+  const text = changeMessage({ name: 'Masjid Visalia', change, entry, prayers: PRAYERS, daily: { Maghrib: 10 } });
   assert.match(text, /^\*Masjid Visalia\*\nIqamah times from Sunday, January 17\n\n/);
   assert.match(text, /Fajr: 6:10 AM \(was 6:15 AM\)/);
-  assert.match(text, /Maghrib: 10 minutes after Athan/);
+  assert.match(text, /Maghrib: 5:18 PM \(Athan 5:08 PM\), then 10 minutes after Athan each day/);
+  const own = changeMessage({ name: 'X', change, entry, prayers: PRAYERS, daily: { Maghrib: 10 }, words: { Maghrib: 'Magrib', Athan: 'Adhan', Isha: 'Ishaa' } });
+  assert.match(own, /Magrib: 5:18 PM \(Adhan 5:08 PM\), then 10 minutes after Adhan each day\nIshaa: /);
   assert.equal(nextChange(schedule, PRAYERS, '2031-01-01'), null);
   assert.equal(nextChange([], PRAYERS, '2027-01-01'), null);
 });
@@ -77,10 +81,20 @@ test('printed Iqamah comes from one source only, with gaps and mistakes reported
   assert.deepEqual(printProblems(ours, PRAYERS), { noAthan: [], noIqamah: [], early: [] });
   assert.deepEqual(printProblems(printLines(['2040-01-01'], { schedule, source: 'timetable', prayers: PRAYERS }), PRAYERS).noAthan, ['2040-01-01']);
   assert.equal(addDays('2027-02-28', 1), '2027-03-01');
-  const fridays = { '2027-02-11': { Jumuah: [700] }, '2027-02-12': { Jumuah: [750, 790] }, '2027-02-19': { Jumuah: [750, 790] }, '2027-02-26': { Jumuah: [810] } };
-  assert.deepEqual(jumuahPeriods(Object.keys(fridays), fridays), [{ from: '2027-02-12', times: [750, 790] }, { from: '2027-02-26', times: [810] }]);
+  const jumuah = { '2027-02-11': { Jumuah: [700] }, '2027-02-12': { Jumuah: [750, 790] }, '2027-02-19': { Jumuah: [750, 790] }, '2027-02-26': { Jumuah: [810] } };
+  const weeks = ['2027-02-05', '2027-02-11', '2027-02-12', '2027-02-19', '2027-02-26', '2027-03-05', '2027-03-19'];
+  const found = jumuahOnFridays(weeks, jumuah, '2027-03-14');
+  assert.deepEqual(found.repeated, ['2027-03-05']);
+  assert.deepEqual(found.missing, ['2027-02-05', '2027-03-19'], 'never guessed backwards or past a clock change');
+  assert.deepEqual(found.times['2027-03-05'], [810]);
+  assert.deepEqual(jumuahPeriods(found.times), [{ from: '2027-02-12', times: [750, 790] }, { from: '2027-02-26', times: [810] }]);
   assert.deepEqual(mergedRows([5, 5, 5, 7, 7, null, null, null], 3), [3, 0, 0, 1, 1, 1, 1, 1]);
   assert.deepEqual(mergedRows([], 3), []);
+  assert.deepEqual(mergedRows([5, 5, 5, 5, 5, 5], 3, 3), [3, 0, 0, 3, 0, 0], 'a clock change always splits');
+  const days = ['2027-03-12', '2027-03-13', '2027-03-14', '2027-03-15', '2027-03-16'];
+  assert.deepEqual(clockPeriods(days, { date: '2027-03-14', minutes: 60 }), [{ from: '2027-03-12', rows: 2, summer: false }, { from: '2027-03-14', rows: 3, summer: true }]);
+  assert.deepEqual(clockPeriods(days, { date: '2027-03-12', minutes: -60 }), [{ from: '2027-03-12', rows: 5, summer: false }]);
+  assert.deepEqual(clockPeriods(days, undefined), []);
 });
 
 test('Iqamah that only follows Athan is not marked as new, but a real change is', () => {
@@ -99,4 +113,31 @@ test('Iqamah that only follows Athan is not marked as new, but a real change is'
   assert.deepEqual(ours.filter(l => l.changed.length).map(l => l.date), ['2027-02-07', '2027-02-14', '2027-02-21', '2027-02-28']);
   const spring = printLines(['2027-03-14'], { schedule, source: 'timetable', prayers: PRAYERS, daily: ['Maghrib'] });
   assert.deepEqual(spring[0].changed, weekly, 'a clock change is marked');
+});
+
+test('daily prayers, rounding, words and typed times are read safely', () => {
+  const read = hash => readLink('', hash);
+  assert.deepEqual(read('#daily=none').settings.daily, []);
+  assert.deepEqual(read('#daily=isha,FAJR,lunch').settings.daily, ['Fajr', 'Isha']);
+  assert.deepEqual([read('#fajr=20').settings.daily, read('#fajr=20').settings.round], [['Maghrib'], 5], 'older links keep their meaning');
+  assert.equal(read('#round=7').settings.round, 5);
+  assert.equal(read('#round=7').problems.length, 1);
+  assert.deepEqual(readWords('Dhuhr:Zuhr,Nope:x,Asr:,Isha:Isha,Fajr'), { Dhuhr: 'Zuhr' });
+  assert.deepEqual(readWords(writeWords({ Dhuhr: 'Zu,h:r' })), { Dhuhr: 'Zu h r' });
+  assert.deepEqual(readTimes('12:30 PM, 1:10 PM', 'Dhuhr', parseTime), [750, 790]);
+  assert.deepEqual(readTimes('12:30 PM and 1:10 PM', 'Dhuhr', parseTime), [750, 790]);
+  assert.equal(readTimes('12:30 PM, soon', 'Dhuhr', parseTime), null);
+  assert.equal(readTimes('', 'Isha', parseTime), null);
+});
+
+test('weekly Iqamah can be rounded to other steps, and stays within its rules', () => {
+  for (const round of [5, 10, 15, 30]) {
+    const weekly = PRAYERS.filter(p => p !== 'Maghrib');
+    for (const entry of buildSchedule(rows, { prayers: PRAYERS, weekStart: 'Sunday', offsets: DEFAULT_OFFSETS, daily: ['Maghrib'], round })) {
+      for (const p of weekly) {
+        assert.equal(entry.prayers[p].iqamah % round, 0, `${p} ${entry.row.date} ${round}`);
+        assert.ok(entry.prayers[p].offset >= DEFAULT_OFFSETS[p] - 2, `${p} ${entry.row.date} ${round}`);
+      }
+    }
+  }
 });

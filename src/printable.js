@@ -61,26 +61,57 @@ export function printProblems(lines, prayers) {
 /** Prayers whose Iqamah moves with Athan from day to day, instead of being set for a while. */
 export const followingAthan = (lines, prayers) => prayers.filter(p => lines.filter(l => l.follows.includes(p)).length >= 3);
 
-/** Jumuah on the Fridays shown, as [{ from: date, times: [minutes] }], with an entry for each change. */
-export function jumuahPeriods(dates, published) {
-  const periods = [];
+/**
+ * Jumuah on each Friday shown: { times: { [date]: [minutes] }, repeated: [date], missing: [date] }.
+ * Masjidal only gives it for this month and the next. A later Friday repeats the last one known, unless
+ * clocks change in between, because Jumuah usually moves with them.
+ */
+export function jumuahOnFridays(dates, published, clockChange = null) {
+  const result = { times: {}, repeated: [], missing: [] };
+  let last = null;
   for (const date of dates) {
+    if (new Date(`${date}T00:00:00Z`).getUTCDay() !== 5) continue;
     const times = published?.[date]?.Jumuah;
-    if (!times?.length || new Date(`${date}T00:00:00Z`).getUTCDay() !== 5) continue;
-    if (periods.at(-1)?.times.join() !== times.join()) periods.push({ from: date, times });
+    if (times?.length) last = { date, times };
+    else if (last && !(clockChange && last.date < clockChange && clockChange <= date)) result.repeated.push(date);
+    else { result.missing.push(date); continue; }
+    result.times[date] = last.times;
+  }
+  return result;
+}
+
+/** Times typed on the page, "12:30 PM, 1:10 PM", as minutes; null if any part is not a time. */
+export function readTimes(text, prayer, parseTime) {
+  const times = text.split(/,|&|\band\b/).map(s => s.trim()).filter(Boolean).map(s => parseTime(s, prayer));
+  return times.length && times.every(Number.isFinite) ? times : null;
+}
+
+/** The same as periods: [{ from: date, times }], with an entry for each change. */
+export function jumuahPeriods(times) {
+  const periods = [];
+  for (const date of Object.keys(times).sort()) {
+    if (periods.at(-1)?.times.join() !== times[date].join()) periods.push({ from: date, times: times[date] });
   }
   return periods;
 }
 
 /** How many rows each value covers when equal ones in a row are merged; 0 for a row already covered.
- *  Runs shorter than least stay as they are. */
-export function mergedRows(values, least) {
+ *  Runs shorter than least stay as they are, and none crosses the row at split. */
+export function mergedRows(values, least, split = -1) {
   const spans = values.map(() => 1);
   for (let i = 0; i < values.length;) {
     let end = i + 1;
-    while (end < values.length && values[end] === values[i]) end++;
+    while (end < values.length && end !== split && values[end] === values[i]) end++;
     if (values[i] !== null && end - i >= least) spans.fill(0, i, end).splice(i, 1, end - i);
     i = end;
   }
   return spans;
+}
+
+/** The stretches before and after a clock change: [{ from: date, rows, summer }], or [] without one. */
+export function clockPeriods(dates, change) {
+  const split = change ? dates.indexOf(change.date) : -1;
+  if (split < 0) return [];
+  const starts = change.minutes > 0;
+  return [{ from: dates[0], rows: split, summer: !starts }, { from: change.date, rows: dates.length - split, summer: starts }].filter(p => p.rows);
 }

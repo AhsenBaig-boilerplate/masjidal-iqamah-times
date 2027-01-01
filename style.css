@@ -1,5 +1,5 @@
 /* --- Theme --- */
-/* app.js always sets data-theme on <html>, so nothing here needs prefers-color-scheme. */
+/* Every page sets data-theme on <html> before it is drawn, so nothing here needs prefers-color-scheme. */
 :root {
   --page: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
   --surface: #ffffff;
@@ -384,6 +384,17 @@ select {
 .prayer-table tbody tr.month-row th {
   background: var(--subhead);
   text-align: left;
+}
+.prayer-table tbody tr.clock-row th {
+  border-top: 3px solid var(--sunrise-text);
+  background: var(--sunrise);
+  color: var(--sunrise-text);
+  text-align: left;
+}
+.prayer-table .clock-row span {
+  position: sticky;
+  left: 10px;
+  font-weight: 700;
 }
 .prayer-table .month-row span {
   position: sticky;
@@ -848,6 +859,50 @@ input[type="number"]:focus {
   font-size: 0.875rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.change-message {
+  display: block;
+  width: 100%;
+  min-height: 220px;
+  border: 1px solid var(--line);
+  field-sizing: content;
+  resize: vertical;
+}
+.daily-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+.daily-picker legend {
+  padding: 0;
+  font-weight: 700;
+}
+.daily-picker label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+}
+.daily-picker input {
+  width: 20px;
+  min-height: 20px;
+}
+.daily-picker p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+}
+.setup-form details {
+  margin-bottom: 20px;
+}
+.setup-form summary {
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 600;
 }
 .clock-card .change-differs {
   padding: 6px 10px;

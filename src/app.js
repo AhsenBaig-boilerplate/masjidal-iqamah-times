@@ -2,20 +2,18 @@
 // be paired with older cached modules.
 const version = new URL(import.meta.url).search;
 const [
-  { DAILY_PRAYERS },
   { clockChanges, dateInZone, daysBetween },
   { checkPublished, publishedState },
   { parseCSV, parseTime, formatTime },
   { dayOfWeek, iqamahChanges, weekStartOf },
   { changeMessage, nextChange },
-  { PRAYERS: prayers },
+  { PRAYERS: prayers, ROUNDINGS },
   {
     UPLOAD_KEY, UPLOAD_META_KEY, dailyOffsets, fetchMasjidal, fromLink, getSettings, isUploadActive, loadDailyCopy, loadPublished, loadUpload,
-    masjid, masjidalError, problems, rowsFromDays, saveLinkOnDevice, scheduleFor, seasonalRules, settingsLink, store, theme, today: masjidToday, updateSettings, view: pageView,
+    masjid, masjidalError, problems, rowsFromDays, saveLinkOnDevice, scheduleFor, seasonalRules, settingsLink, store, today: masjidToday, updateSettings, view: pageView,
   },
-  { ALL_MONTHS, copyText, createCSVUpload, createMasjidalLegend, createMonthPager, createNotice, createOffsetControls, createOffsetLegend, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, el, monthKey, renderChangeCard, renderClockCard, renderTimetable },
+  { ALL_MONTHS, copyText, createCSVUpload, createDailyPicker, createMasjidalLegend, createMonthPager, createNotice, createOffsetControls, createOffsetLegend, createRoundingSelector, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, el, monthKey, renderChangeCard, renderClockCard, renderTimetable },
 ] = await Promise.all([
-  import(`./masjid-config.js${version}`),
   import(`./dst.js${version}`),
   import(`./published.js${version}`),
   import(`./timetable-utils.js${version}`),
@@ -24,6 +22,7 @@ const [
   import(`./settings.js${version}`),
   import(`./data.js${version}`),
   import(`./timetable-layout.js${version}`),
+  import(`./theme.js${version}`),
 ]);
 
 const embedded = pageView === 'embed';
@@ -63,31 +62,6 @@ debugToggleBtn.addEventListener('click', () => {
   updateDebugButton();
   console.log(`Debug mode ${window.debugEnabled ? 'ENABLED' : 'DISABLED'}`);
 });
-
-// --- Theme Toggle Logic ---
-const themeToggleBtn = document.getElementById('theme-toggle');
-const THEME_KEY = 'timetableTheme';
-const THEME_LABELS = { dark: '🌙 Dark', light: '☀️ Light', system: '🌗 System' };
-function getSystemTheme() {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-let linkTheme = theme; // a link can set the theme, until the button is used
-function applyTheme() {
-  const choice = linkTheme ?? (store.get(THEME_KEY) || 'system');
-  document.documentElement.setAttribute('data-theme', choice === 'system' ? getSystemTheme() : choice);
-  themeToggleBtn.textContent = THEME_LABELS[choice];
-}
-themeToggleBtn.addEventListener('click', () => {
-  const current = linkTheme ?? (store.get(THEME_KEY) || 'system');
-  linkTheme = null;
-  let next = current === 'light' ? 'dark' : current === 'dark' ? 'system' : 'light';
-  store.set(THEME_KEY, next);
-  applyTheme();
-});
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if ((store.get(THEME_KEY) || 'system') === 'system') applyTheme();
-});
-applyTheme();
 
 // --- Config/state ---
 const columnOrders = {
@@ -234,7 +208,7 @@ function compareToggle() {
 // Masjidal keeps using the last Iqamah entered until the next one, so the file lists only the dates
 // on which a time changes. Prayers that follow Athan daily are left out: Masjidal does those itself.
 function exportButton(entries, today) {
-  const exported = prayers.filter(p => !DAILY_PRAYERS.includes(p));
+  const exported = prayers.filter(p => !(p in dailyOffsets()));
   const changes = iqamahChanges(entries, exported, today);
   const button = document.createElement('button');
   button.type = 'button';
@@ -280,7 +254,9 @@ function renderChange() {
   renderChangeCard(document.getElementById('next-change'), {
     change,
     days: change && daysBetween(today, change.date),
-    text: change && changeMessage({ name: masjid.name, change, prayers, daily }),
+    text: change && changeMessage({
+      name: masjid.name, change, prayers, daily, words: masjid.words, entry: currentSchedule.find(e => e.row.date === change.date),
+    }),
     differs: prayers.filter(p => !(p in daily) && Number.isFinite(theirs?.[p]?.iqamah) && theirs[p].iqamah !== change.times[p]),
   });
 }
@@ -304,10 +280,10 @@ function renderSection(schedule, today, focusId) {
   const shown = view === ALL_MONTHS ? months : months.slice(start, start + Number(view));
   const entries = schedule.filter(e => shown.includes(monthKey(e.row.date)));
   const table = renderTimetable(entries, {
-    prayers, columnOrder, today, formatTime, dayOfWeek, publishedState,
+    prayers, columnOrder, today, words: masjid.words, formatTime, dayOfWeek, publishedState,
     isWeekStart: date => weekStartOf(date, getSettings().weekStart) === date,
     published: comparing() ? masjidal.days : null,
-    clockChangeDates: clockChanges(schedule[0].row.date, masjid.timeZone, 6).map(c => c.date),
+    clockChanges: clockChanges(schedule[0].row.date, masjid.timeZone, 6),
   });
   const offsetLegend = createOffsetLegend(entries, prayers);
   const pager = createMonthPager(months, selectedMonth, todayMonth, view, (month, id) => {
@@ -351,17 +327,19 @@ function cutOffNotice(rows) {
 }
 
 function renderControls(app, source, today) {
-  const { weekStart, offsets, thresholds, overrides, seasons } = getSettings();
+  const { weekStart, offsets, thresholds, overrides, seasons, daily, round } = getSettings();
   const change = values => { updateSettings(values); render(); };
   const heading = el('h2', {}, masjid.guest ? masjid.name : 'Athan & Iqamah Timings Adjuster');
   app.replaceChildren(heading, ...sourceNotices(source, today), ...(masjid.guest && source.rows.length ? cutOffNotice(source.rows) : []));
   if (!masjid.guest) createCSVUpload(app, handleUpload);
   createWeekStartSelector(app, weekStart, value => change({ weekStart: value }));
+  app.append(createRoundingSelector(ROUNDINGS, round, value => change({ round: value })));
   createOffsetControls(app, prayers, offsets, overrides, thresholds,
     (prayer, value) => change({ offsets: { ...offsets, [prayer]: value } }),
     (prayer, value) => change({ overrides: { ...overrides, [prayer]: value } }),
     (prayer, neg, pos) => change({ thresholds: { ...thresholds, [prayer]: { neg, pos } } }),
-    { parseTime, formatTime, dailyPrayers: DAILY_PRAYERS });
+    { parseTime, formatTime, dailyPrayers: daily });
+  app.append(createDailyPicker(prayers, daily, value => change({ daily: value })));
   createSeasonalRules(app, prayers, seasonalRules(),
     rules => change({ seasons: rules }),
     seasons && !masjid.guest ? () => change({ seasons: null }) : null,

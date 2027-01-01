@@ -11,8 +11,10 @@ export const MASJIDAL_ID = 'QL0BWbdZ';
 export const MASJIDAL_KEY = 'msj_pk_xr5nH6zSlPbNz40PhGRQyo8uasrlSnzJ0njKURo1DzU';
 export const WIDGET_ID = 'RfxLX5HXTn9Ql6cbvrV-p';
 export const DEFAULT_OFFSETS = { Fajr: 20, Dhuhr: 15, Asr: 10, Maghrib: 10, Isha: 10 };
+// Defaults from here on; visitors can change each of them on the page or in a link.
 // Iqamah follows each day's Athan by the exact offset, instead of one rounded time for the week
 export const DAILY_PRAYERS = ['Maghrib'];
+export const ROUND_TO = 5; // weekly Iqamah is a multiple of this many minutes
 // Set Iqamah times for part of the year, for every visitor. Dates are MM-DD to repeat every year, or
 // YYYY-MM-DD for one time only. A later rule wins where two overlap.
 export const SEASONAL_RULES = [

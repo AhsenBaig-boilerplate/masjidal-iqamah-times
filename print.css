@@ -1,55 +1,69 @@
-/* The printed sheet is always light. Each one is laid out to fit a single portrait page, Letter or A4. */
+/* The page follows the theme. The sheet on it is paper, so it stays light, as it will print. */
 :root {
-  --ink: #16261d;
-  --green: #14532d;
-  --gold: #a16207;
-  --line: #c9d3cc;
-  --tint: #eef5f0;
-  --gold-tint: #fbf3df;
+  --page: #e5eae7;
+  --page-text: #16261d;
+  --link: #14532d;
+  --control: #ffffff;
+  --control-line: #8a998f;
+  --info: #e0f2fe;
+  --warning: #fef3c7;
+  --error: #fee2e2;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #161c22;
+  --page-text: #e5e7eb;
+  --link: #86efac;
+  --control: #2b333b;
+  --control-line: #64748b;
+  --info: #0c4a6e;
+  --warning: #713f12;
+  --error: #7f1d1d;
 }
 *, *::before, *::after { box-sizing: border-box; }
 body {
   margin: 0;
-  background: #e5eae7;
-  color: var(--ink);
+  background: var(--page);
+  color: var(--page-text);
   font-family: Inter, Arial, sans-serif;
   line-height: 1.4;
 }
 button, input, select { font: inherit; }
-
-#controls {
-  display: grid;
-  gap: 12px;
-  max-width: 860px;
-  margin: 0 auto;
-  padding: 16px;
-}
-#controls a { color: var(--green); }
+.toolbar, #controls { max-width: 216mm; margin: 0 auto; padding: 16px; }
+.toolbar { display: flex; justify-content: flex-end; padding-bottom: 0; }
+#controls { display: grid; gap: 12px; }
+#controls a { color: var(--link); }
 #controls form { display: flex; flex-wrap: wrap; gap: 12px; }
 #controls label { display: flex; flex: 1 1 150px; flex-direction: column; gap: 4px; font-size: 0.875rem; }
-#controls input, #controls select, #controls button {
+#controls input, #controls select, #controls button, .toolbar button {
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid #8a998f;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
-  background: #fff;
-  color: var(--ink);
+  background: var(--control);
+  color: var(--page-text);
 }
-#controls button { cursor: pointer; }
-#controls .primary { border-color: var(--green); background: var(--green); color: #fff; font-weight: 600; }
+#controls button, .toolbar button { cursor: pointer; }
+#controls .primary { border-color: #166534; background: #166534; color: #fff; font-weight: 600; }
+#controls details { flex: 1 1 100%; }
+#controls summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
+#controls .fields { display: flex; flex-wrap: wrap; gap: 12px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
 .notice { padding: 10px 12px; border-radius: 6px; }
-.notice-info { background: #e0f2fe; }
-.notice-warning { background: #fef3c7; }
-.notice-error { background: #fee2e2; }
+.notice-info { background: var(--info); }
+.notice-warning { background: var(--warning); }
+.notice-error { background: var(--error); }
 
 /* --- Sheets: measured in mm and pt, so the page on screen is what comes out of the printer --- */
 #sheet { max-width: 216mm; margin: 0 auto 32px; overflow-x: auto; }
 .sheet {
+  color-scheme: light;
+  --ink: #16261d;
+  --line: #c9d3cc;
   --paper: #fff;
   --main: #14532d;
-  --head: var(--tint);
+  --head: #eef5f0;
   --head-text: var(--main);
   --fast: #fbf3df;
   --fast-text: #713f12;
@@ -65,6 +79,7 @@ button, input, select { font: inherit; }
   height: 277mm; /* a little less than either paper, so it never spills onto a second page */
   padding: 10mm;
   background: var(--paper);
+  color: var(--ink);
   font-size: 9.5pt;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
@@ -81,6 +96,12 @@ button, input, select { font: inherit; }
 .sheet td.iqamah, .sheet td.jumuah { font-weight: 700; }
 .sheet td.iqamah.changed { background: var(--changed); box-shadow: inset 0 0 0 0.3mm var(--main); }
 .sheet td.sunrise { color: var(--soft); }
+.sheet tbody tr.clock-change > * { border-top: 0.7mm solid var(--main); }
+/* Groups the days before and after a clock change */
+.sheet .clock-side { position: relative; width: 6mm; min-width: 6mm; padding: 0; border-width: 0; background: none; }
+.sheet tbody th.clock-side span { position: absolute; inset: 0.5mm 1mm 0.5mm 0; display: grid; place-items: center; writing-mode: vertical-rl; transform: rotate(180deg); border: 0.3mm solid var(--main); border-radius: 1mm; color: var(--main); font-size: 8pt; letter-spacing: 0.08em; }
+.sheet tbody th.clock-side.summer span { background: var(--main); color: #fff; }
+.sheet tbody tr.clock-change > th.clock-side, .sheet.bw tbody tr.friday > th.clock-side { border-width: 0; }
 .sheet footer { margin-top: auto; padding-top: 2mm; color: var(--soft); font-size: 8pt; line-height: 1.2; }
 .facts { display: flex; flex-wrap: wrap; gap: 1mm 8mm; margin: 2.5mm 0; }
 .facts div { display: flex; gap: 1.5mm; }
@@ -102,7 +123,6 @@ button, input, select { font: inherit; }
   --fast-head-text: #fff;
   --friday: #fff;
   --changed: #fff;
-  color: #000;
 }
 .sheet.bw tbody tr.friday > * { border-top: 0.5mm solid #000; border-bottom: 0.5mm solid #000; }
 
@@ -111,11 +131,12 @@ button, input, select { font: inherit; }
 
 /* --- Ramadan: shared by every design --- */
 .ramadan h1, .ramadan .masjid, .ramadan .arabic { font-family: Amiri, 'Times New Roman', serif; }
-.ramadan h1 { display: flex; align-items: center; justify-content: center; gap: 6mm; font-size: 25pt; line-height: 1.1; }
+.ramadan h1 { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 6mm; font-size: 2.5em; line-height: 1.1; }
 .ramadan .arabic { font-weight: 400; }
-.ramadan .title { position: relative; flex: 1; text-align: center; }
-.ramadan .masjid { font-size: 15pt; font-weight: 700; line-height: 1.2; }
-.ramadan .dates { margin-top: 0.8mm !important; font-size: 9.5pt; }
+/* Sizes inside are in em, so print.js can shrink a long name or title to fit by setting --fit */
+.ramadan .title { position: relative; flex: 1; min-width: 0; margin: 0 auto; font-size: calc(10pt * var(--fit, 1)); text-align: center; }
+.ramadan .masjid { font-size: 1.5em; font-weight: 700; line-height: 1.2; }
+.ramadan .dates { margin-top: 0.8mm !important; font-size: 0.95em; }
 .ramadan .facts { justify-content: center; }
 .ramadan td.fast { background: var(--fast); color: var(--fast-text); font-weight: 700; }
 .ramadan thead th.fast { background: var(--fast-head); color: var(--fast-head-text); }
@@ -126,7 +147,6 @@ button, input, select { font: inherit; }
 
 .ramadan td.merged { background: var(--friday); }
 .ramadan td.merged span { writing-mode: vertical-rl; font-size: 1.35em; letter-spacing: 0.12em; }
-.ramadan tr.clock-change > * { border-top: 0.7mm solid var(--main); }
 
 /* Banner: crimson, navy and tan, after the masjid's 2026 schedule */
 .banner { --main: #1b2c5c; --red: #9b2d30; --tan: #d9b48c; --art-sky: #9b2d30; --art-strong: #e3c08f; --line: #e0c7a8; --head: #1b2c5c; --head-text: #f3dcbc; --fast: #ebd3b6; --fast-text: #16244d; --fast-head: #9b2d30; --fast-head-text: #fff; --friday: #faf4ec; --changed: #f0dfc8; padding-inline: 24mm; }
@@ -134,9 +154,10 @@ button, input, select { font: inherit; }
 .banner .banner-shape { position: absolute; top: 10mm; left: 50%; width: 104mm; height: 37mm; transform: translateX(-50%); }
 .banner header { height: 38mm; padding-bottom: 8mm; color: #fff; }
 .banner .masjid, .banner h1 { font-family: 'Playfair Display', Amiri, serif; }
-.banner .masjid { font-size: 19pt; }
-.banner h1 { color: var(--art-strong); font-size: 15pt; }
-.banner h1 .arabic { font-size: 17pt; }
+.banner .title { max-width: 92mm; }
+.banner .masjid { font-size: 1.9em; }
+.banner h1 { color: var(--art-strong); font-size: 1.5em; }
+.banner h1 .arabic { font-size: 1.13em; }
 .banner .facts { color: var(--main); }
 .banner .facts dt { color: var(--red); }
 .banner .contact { margin-inline: -6mm; padding: 2.5mm; background: var(--red); color: #fff; }
@@ -152,8 +173,8 @@ button, input, select { font: inherit; }
 .stars .star-column + .star-column { right: 10mm; left: auto; }
 .stars header { color: var(--main); }
 .stars .rosette { width: 19mm; color: var(--accent); }
-.stars .masjid { font-size: 23pt; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 0.4mm solid var(--accent); }
-.stars h1 { margin-top: 1.5mm !important; font-size: 17pt; }
+.stars .masjid { font-size: 2.3em; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 0.4mm solid var(--accent); }
+.stars h1 { margin-top: 1.5mm !important; font-size: 1.7em; }
 .stars th, .stars td { border-width: 0.25mm 0; }
 .stars footer { margin-top: auto; }
 .stars .contact { padding: 2mm; border-radius: 1.5mm; background: var(--accent); color: #fff; }
@@ -166,6 +187,7 @@ button, input, select { font: inherit; }
 .night { --main: #1e2a5a; --art-sky: #1e2a5a; --art-skyline: #0d1433; --art-strong: #f2c55c; --art-line: #f2c55c; --art-glow: #fff3cf; --line: #d3d6e4; --head: #e6e8f4; --fast: #fdf1d3; --fast-text: #5b3a00; --fast-head: #f2c55c; --fast-head-text: #1e2a5a; --friday: #f1f2fa; --changed: #dfe3f5; }
 .night .night-sky { position: absolute; top: 10mm; left: 10mm; width: calc(100% - 20mm); height: 44mm; border-radius: 2mm; }
 .night header { height: 44mm; padding-bottom: 12mm; color: #fff; }
+.night .title { max-width: 112mm; }
 .night h1 { color: #fff; }
 .night .masjid { color: var(--art-strong); }
 .night.bw { --art-sky: #fff; --art-skyline: #000; --art-strong: #000; --art-line: #000; --art-glow: #fff; }
@@ -177,9 +199,9 @@ button, input, select { font: inherit; }
 .sheet.arch::before { content: ''; position: absolute; inset: 10mm; border: 0.9mm double var(--art-strong); border-width: 1.2mm; }
 .sheet.arch { padding: 13mm 15mm; }
 .arch .arch-shape { position: absolute; top: 11.2mm; left: 11.2mm; width: calc(100% - 22.4mm); height: 44mm; }
-.arch header { height: 42mm; padding: 11mm 36mm 0; }
-.arch h1 { color: var(--main); font-size: 22pt; }
-.arch .masjid { color: var(--gold); }
+.arch header { height: 42mm; padding: 11mm 46mm 0; }
+.arch h1 { color: var(--main); font-size: 2.2em; }
+.arch .masjid { max-width: 62mm; margin-inline: auto !important; color: var(--gold); }
 .arch th, .arch td { border-width: 0.25mm 0; }
 .arch.bw { --gold: #000; --art-sky: #fff; --art-strong: #000; --art-line: #555; --line: #999; }
 .arch.bw thead th { border-block: 0.6mm solid #000; }
@@ -196,7 +218,7 @@ button, input, select { font: inherit; }
 @page { size: portrait; margin: 10mm; }
 @media print {
   body { background: none; }
-  #controls { display: none; }
+  .toolbar, #controls { display: none; }
   #sheet { max-width: none; margin: 0; padding: 0 0.4mm; overflow: visible; }
   .sheet, .sheet.arch { width: auto; height: 257mm; }
   .sheet { padding: 0; }

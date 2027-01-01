@@ -3,7 +3,7 @@
 // is read too. No DOM access.
 //   #key=msj_pk_...&widget=...&name=...&tz=America/Chicago&fajr=20,-2,3&isha=10,-2,3,20:00&week=Sunday
 const version = new URL(import.meta.url).search;
-const [{ formatTime, parseTime }, { DEFAULT_OFFSETS }, { DEFAULT_THRESHOLD }] = await Promise.all([
+const [{ formatTime, parseTime }, { DAILY_PRAYERS, DEFAULT_OFFSETS, ROUND_TO }, { DEFAULT_THRESHOLD }] = await Promise.all([
   import(`./timetable-utils.js${version}`),
   import(`./masjid-config.js${version}`),
   import(`./timetable-calc.js${version}`),
@@ -11,6 +11,11 @@ const [{ formatTime, parseTime }, { DEFAULT_OFFSETS }, { DEFAULT_THRESHOLD }] = 
 
 export const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 export const WEEK_STARTS = ['Sunday', 'Monday', 'Saturday'];
+export const ROUNDINGS = [5, 10, 15, 30];
+// Words a masjid may spell its own way, such as Zuhr or Sahur
+export const WORDS = ['Ramadan', 'Suhoor', 'Fajr', 'Sunrise', 'Dhuhr', 'Jumuah', 'Asr', 'Maghrib', 'Iftar', 'Isha', 'Taraweeh', 'Eid prayer', 'Athan', 'Iqamah'];
+// Details shown on printed sheets, with the most characters each may have
+export const CONTACT = { address: 120, site: 80, phone: 40 };
 const KEY = /^msj_pk_[\w-]{16,120}$/;
 const WIDGET = /^[\w-]{6,64}$/;
 const SEASON_DATE = /^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -40,6 +45,13 @@ function readPrayer(text, prayer) {
   return { offset, threshold: { neg, pos }, override: fixed === null ? null : { useFixed: true, all: formatTime(fixed) } };
 }
 
+/** "Dhuhr:Zuhr,Suhoor:Sahur" as { Dhuhr: 'Zuhr', Suhoor: 'Sahur' }. */
+export function readWords(text) {
+  const pairs = text.split(',').map(pair => pair.split(':').map(s => s.trim()));
+  return Object.fromEntries(pairs.filter(([word, own]) => WORDS.includes(word) && own && own !== word).map(([word, own]) => [word, own.slice(0, 20)]));
+}
+export const writeWords = words => Object.entries(words).map(([word, own]) => `${word}:${own.replace(/[,:]/g, ' ')}`).join(',');
+
 function readSeason(text) {
   const [name = '', from = '', to = '', time = ''] = text.split(',').map(s => s.trim());
   const prayer = PRAYERS.find(p => p.toLowerCase() === name.toLowerCase());
@@ -63,15 +75,17 @@ export function readLink(search = '', hash = '') {
   const text = name => (params.get(name) ?? '').trim();
   const view = text('view') === 'embed' ? 'embed' : null;
   const theme = ['light', 'dark'].includes(text('theme')) ? text('theme') : null;
-  const names = ['key', 'week', 'season', ...PRAYERS.map(p => p.toLowerCase())];
+  const names = ['key', 'week', 'season', 'daily', 'round', ...PRAYERS.map(p => p.toLowerCase())];
   if (!names.some(name => params.has(name))) return { settings: null, view, theme, problems };
 
-  const settings = { guest: false, weekStart: 'Sunday', offsets: { ...DEFAULT_OFFSETS }, thresholds: {}, overrides: {}, seasons: null };
+  const settings = { guest: false, weekStart: 'Sunday', offsets: { ...DEFAULT_OFFSETS }, thresholds: {}, overrides: {}, seasons: null, daily: DAILY_PRAYERS, round: ROUND_TO };
   if (params.has('key')) {
     settings.guest = true;
     settings.key = text('key');
     settings.name = text('name').slice(0, 80) || 'Masjid';
     settings.seasons = [];
+    settings.words = readWords(text('words'));
+    for (const [name, max] of Object.entries(CONTACT)) if (text(name)) settings[name] = text(name).slice(0, max);
     const problem = keyProblem(settings.key);
     if (problem) { problems.push(problem); settings.key = ''; }
     if (WIDGET.test(text('widget'))) settings.widget = text('widget');
@@ -81,6 +95,12 @@ export function readLink(search = '', hash = '') {
   }
   if (WEEK_STARTS.includes(text('week'))) settings.weekStart = text('week');
   else if (text('week')) problems.push('The week can start on Sunday, Monday or Saturday.');
+  if (ROUNDINGS.includes(Number(text('round')))) settings.round = Number(text('round'));
+  else if (text('round')) problems.push(`Iqamah can be rounded to ${ROUNDINGS.join(', ')} minutes.`);
+  if (text('daily')) {
+    const asked = text('daily').toLowerCase().split(',').map(s => s.trim());
+    settings.daily = PRAYERS.filter(p => asked.includes(p.toLowerCase()));
+  }
   for (const prayer of PRAYERS) {
     const value = text(prayer.toLowerCase());
     if (!value) continue;
@@ -108,12 +128,16 @@ export function writeLink(settings, { view, theme } = {}) {
     if (settings.widget) params.set('widget', settings.widget);
     if (settings.name) params.set('name', settings.name);
     if (settings.timeZone) params.set('tz', settings.timeZone);
+    for (const name of Object.keys(CONTACT)) if (settings[name]) params.set(name, settings[name]);
+    if (Object.keys(settings.words ?? {}).length) params.set('words', writeWords(settings.words));
   }
   for (const prayer of PRAYERS) {
     const { neg, pos } = { ...DEFAULT_THRESHOLD, ...settings.thresholds?.[prayer] };
     const fixed = settings.overrides?.[prayer]?.useFixed ? parseTime(settings.overrides[prayer].all) : NaN;
     params.set(prayer.toLowerCase(), [settings.offsets[prayer], neg, pos, ...(Number.isFinite(fixed) ? [clock(fixed)] : [])].join(','));
   }
+  params.set('daily', (settings.daily ?? DAILY_PRAYERS).join(',') || 'none');
+  params.set('round', settings.round ?? ROUND_TO);
   params.set('week', settings.weekStart);
   if (settings.seasons && !(settings.guest && !settings.seasons.length)) {
     if (!settings.seasons.length) params.set('season', 'none');
