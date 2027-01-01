@@ -2,11 +2,14 @@
 // account or a server. They follow the "#", which browsers do not send to the server; a query string
 // is read too. No DOM access.
 //   #key=msj_pk_...&widget=...&name=...&tz=America/Chicago&fajr=20,-2,3&isha=10,-2,3,20:00&week=Sunday
+//   #at=51.5074,-0.1278&method=MuslimWorldLeague&asr-rule=hanafi&name=...&tz=Europe/London&...
+//   #csv=https://example.org/times.csv&name=...&tz=Asia/Karachi&...
 const version = new URL(import.meta.url).search;
-const [{ formatTime, parseTime }, { DAILY_PRAYERS, DEFAULT_OFFSETS, ROUND_TO }, { DEFAULT_THRESHOLD }] = await Promise.all([
+const [{ formatTime, parseTime }, { DAILY_PRAYERS, DEFAULT_OFFSETS, ROUND_TO }, { DEFAULT_THRESHOLD }, { ATHANS, HIGH_LATITUDE, METHODS }] = await Promise.all([
   import(`./timetable-utils.js${version}`),
   import(`./masjid-config.js${version}`),
   import(`./timetable-calc.js${version}`),
+  import(`./calculate.js${version}`),
 ]);
 
 export const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
@@ -18,6 +21,10 @@ export const WORDS = ['Ramadan', 'Suhoor', 'Fajr', 'Sunrise', 'Dhuhr', 'Jumuah',
 export const CONTACT = { address: 120, site: 80, phone: 40 };
 const KEY = /^msj_pk_[\w-]{16,120}$/;
 const WIDGET = /^[\w-]{6,64}$/;
+// Where another masjid's Athan times come from, by the option that names it. The first one given is used.
+export const SOURCES = { key: 'masjidal', at: 'location', csv: 'file' };
+export const DEFAULT_METHOD = 'MuslimWorldLeague';
+const MAX_ADJUST = 30;
 const SEASON_DATE = /^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const MAX_SEASONS = 20;
 
@@ -31,6 +38,55 @@ export function isTimeZone(name) {
 export function keyProblem(key) {
   if (/^msj_sk_/.test(key)) return 'That is a server key, which must stay private. Use the website key, which starts with msj_pk_.';
   return KEY.test(key) ? null : 'The website key should start with msj_pk_.';
+}
+
+/** "51.5074, -0.1278" as { latitude, longitude }, or null. */
+export function readCoordinates(text) {
+  const match = /^\(?\s*([+-]?\d{1,2}(?:\.\d+)?)\s*,\s*([+-]?\d{1,3}(?:\.\d+)?)\s*\)?$/.exec(String(text).trim());
+  if (!match) return null;
+  // Four decimals is about 10 metres, far finer than a minute of Athan time
+  const [latitude, longitude] = match.slice(1).map(n => Number(Number(n).toFixed(4)));
+  return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+}
+
+/** One of METHODS, or "18,17" as the Fajr and Isha angles; null if it is neither. */
+export function readMethod(text) {
+  if (Object.hasOwn(METHODS, text)) return text;
+  const angles = text.split(',').map(s => (/^\s*\d{1,2}(\.\d+)?\s*$/.test(s) ? Number(s) : NaN));
+  return angles.length === 2 && angles.every(a => a >= 5 && a <= 25) ? angles : null;
+}
+
+/** A link to a timetable file, or null. Only https, since the page itself is. */
+export function readFileLink(text) {
+  try {
+    const url = new URL(text);
+    return url.protocol === 'https:' && !url.username && !url.password && text.length <= 1000 ? url.href : null;
+  } catch { return null; }
+}
+
+function readPlace(text, problems) {
+  const coordinates = readCoordinates(text('at'));
+  if (!coordinates) {
+    problems.push('The location should be a latitude and longitude, such as 51.5074,-0.1278.');
+    return null;
+  }
+  const method = text('method') ? readMethod(text('method')) : DEFAULT_METHOD;
+  if (!method) problems.push(`"${text('method').slice(0, 40)}" is not a calculation method.`);
+  if (text('asr-rule') && !['shafi', 'hanafi'].includes(text('asr-rule'))) problems.push('The Asr rule can be shafi or hanafi.');
+  if (text('high-latitude') && !Object.hasOwn(HIGH_LATITUDE, text('high-latitude'))) problems.push('The high latitude rule is not valid.');
+  const adjust = {};
+  for (const pair of text('adjust') ? text('adjust').split(',') : []) {
+    const [name, minutes] = pair.split(':').map(s => s.trim());
+    if (ATHANS.includes(name) && /^[+-]?\d{1,2}$/.test(minutes) && Math.abs(Number(minutes)) <= MAX_ADJUST) adjust[name] = Number(minutes);
+    else problems.push(`The Athan adjustment "${pair.slice(0, 40)}" is not valid.`);
+  }
+  return {
+    ...coordinates,
+    method: method ?? DEFAULT_METHOD,
+    madhab: text('asr-rule') === 'hanafi' ? 'hanafi' : 'shafi',
+    highLatitude: Object.hasOwn(HIGH_LATITUDE, text('high-latitude')) ? text('high-latitude') : 'auto',
+    adjust,
+  };
 }
 
 /** "20,-2,3" or "20,-2,3,18:30": offset, Early, Late and, for a fixed Iqamah, the time. */
@@ -75,21 +131,30 @@ export function readLink(search = '', hash = '') {
   const text = name => (params.get(name) ?? '').trim();
   const view = text('view') === 'embed' ? 'embed' : null;
   const theme = ['light', 'dark'].includes(text('theme')) ? text('theme') : null;
-  const names = ['key', 'week', 'season', 'daily', 'round', ...PRAYERS.map(p => p.toLowerCase())];
+  const names = [...Object.keys(SOURCES), 'week', 'season', 'daily', 'round', ...PRAYERS.map(p => p.toLowerCase())];
   if (!names.some(name => params.has(name))) return { settings: null, view, theme, problems };
 
   const settings = { guest: false, weekStart: 'Sunday', offsets: { ...DEFAULT_OFFSETS }, thresholds: {}, overrides: {}, seasons: null, daily: DAILY_PRAYERS, round: ROUND_TO };
-  if (params.has('key')) {
+  const given = Object.keys(SOURCES).filter(name => params.has(name));
+  if (given.length) {
     settings.guest = true;
-    settings.key = text('key');
+    settings.source = SOURCES[given[0]];
+    if (given.length > 1) problems.push(`It names more than one source of Athan times, so only "${given[0]}" is used.`);
     settings.name = text('name').slice(0, 80) || 'Masjid';
     settings.seasons = [];
     settings.words = readWords(text('words'));
     for (const [name, max] of Object.entries(CONTACT)) if (text(name)) settings[name] = text(name).slice(0, max);
-    const problem = keyProblem(settings.key);
-    if (problem) { problems.push(problem); settings.key = ''; }
-    if (WIDGET.test(text('widget'))) settings.widget = text('widget');
-    else if (text('widget')) problems.push('The widget ID is not valid.');
+    if (settings.source === 'masjidal') {
+      const problem = keyProblem(text('key'));
+      if (problem) problems.push(problem);
+      settings.key = problem ? '' : text('key');
+      if (WIDGET.test(text('widget'))) settings.widget = text('widget');
+      else if (text('widget')) problems.push('The widget ID is not valid.');
+    } else if (settings.source === 'location') settings.place = readPlace(text, problems);
+    else {
+      settings.csv = readFileLink(text('csv'));
+      if (!settings.csv) problems.push('The link to the timetable file should start with https://.');
+    }
     if (isTimeZone(text('tz'))) settings.timeZone = text('tz');
     else if (text('tz')) problems.push(`"${text('tz').slice(0, 40)}" is not a time zone.`);
   }
@@ -124,8 +189,20 @@ export function readLink(search = '', hash = '') {
 export function writeLink(settings, { view, theme } = {}) {
   const params = new URLSearchParams();
   if (settings.guest) {
-    params.set('key', settings.key);
-    if (settings.widget) params.set('widget', settings.widget);
+    if (settings.source === 'location' && settings.place) {
+      const { latitude, longitude, method, madhab, highLatitude, adjust } = settings.place;
+      params.set('at', `${latitude},${longitude}`);
+      params.set('method', String(method));
+      params.set('asr-rule', madhab);
+      if (highLatitude !== 'auto') params.set('high-latitude', highLatitude);
+      const adjusted = Object.entries(adjust).filter(([, minutes]) => minutes);
+      if (adjusted.length) params.set('adjust', adjusted.map(([name, minutes]) => `${name}:${minutes}`).join(','));
+    } else if (settings.source === 'file') params.set('csv', settings.csv ?? '');
+    else if (settings.source === 'location') params.set('at', '');
+    else {
+      params.set('key', settings.key);
+      if (settings.widget) params.set('widget', settings.widget);
+    }
     if (settings.name) params.set('name', settings.name);
     if (settings.timeZone) params.set('tz', settings.timeZone);
     for (const name of Object.keys(CONTACT)) if (settings[name]) params.set(name, settings[name]);

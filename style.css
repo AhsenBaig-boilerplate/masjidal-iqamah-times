@@ -954,6 +954,89 @@ input[type="number"]:focus {
 }
 
 /* --- Setup page --- */
+.setup-form fieldset {
+  min-width: 0;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+.setup-form [hidden] {
+  display: none;
+}
+.setup-form legend {
+  padding: 0 0 8px;
+  font-weight: 700;
+}
+.setup-source {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 700px) {
+  .setup-source {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.setup-source label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.setup-source label:has(:checked) {
+  border-color: #16a34a;
+  box-shadow: inset 0 0 0 1px #16a34a;
+}
+.setup-source input {
+  flex: none;
+  width: 20px;
+  min-height: 20px;
+}
+.setup-source small {
+  display: block;
+  color: var(--muted);
+}
+.setup-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.setup-search input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.setup-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.setup-places p {
+  margin: 0;
+}
+.setup-form fieldset > .setup-fields + .setup-fields {
+  margin-top: 16px;
+}
+.setup-adjust {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 12px;
+}
+.setup-adjust label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.setup-form fieldset a {
+  color: inherit;
+}
+.source-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
 .setup-fields {
   display: grid;
   gap: 16px;

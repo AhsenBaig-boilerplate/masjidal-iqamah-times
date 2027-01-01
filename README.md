@@ -1,6 +1,6 @@
 # Athan & Iqamah Timetable
 
-A static, browser-based timetable for adjusting Iqamah times. No build step and no dependencies.
+A static, browser-based timetable for adjusting Iqamah times. No build step and nothing to install.
 
 ## Features
 - Responsive, accessible timetable UI
@@ -13,7 +13,7 @@ A static, browser-based timetable for adjusting Iqamah times. No build step and 
 - Comparison with the Iqamah times published on Masjidal
 - Printable month and Ramadan schedule
 - Message announcing the next Iqamah change, ready to share
-- Settings in a link, so any masjid on Masjidal can use the site or embed it
+- Settings in a link, so any masjid, on Masjidal or not, can use the site or embed it
 - CSV upload and dynamic table rendering
 - Modern, maintainable code structure
 
@@ -32,11 +32,25 @@ Columns: `Date, Fajr, Sunrise, Zuhr, Asr, Maghrib, Isha`. Dates can be `MM/DD/YY
 A file uploaded in the browser is stored on that device only. It is used until a newer `salah_timings.csv` is published.
 
 ## Links, and use by other masjids
-A link can carry every setting, so there are no accounts or files to look after. `setup.html` builds one and checks the key. Options follow the `#`, which keeps them out of server logs; a `?` query string works too.
+A link can carry every setting, so there are no accounts or files to look after. `setup.html` builds one and checks it.
+
+Athan times come from one of three places:
+
+- **Masjidal**, with the masjid's website key
+- **A location**, calculated in the browser for this year and the next
+- **A CSV file** the masjid keeps online, in the format below. Its host must let other sites read it (CORS), as GitHub does
+
+Options follow the `#`, which keeps them out of server logs; a `?` query string works too.
 
 | Option | Meaning | Example |
 |---|---|---|
-| `key` | The masjid's Masjidal website key, `msj_pk_...`. Without it, the link is for our masjid | |
+| `key` | The masjid's Masjidal website key, `msj_pk_...` | |
+| `at` | Latitude and longitude, to calculate Athan | `at=51.5074,-0.1278` |
+| `csv` | Link to a timetable file, `https://` only. Without `key`, `at` or `csv`, the link is for our masjid | |
+| `method` | With `at`: calculation method, or Fajr and Isha angles | `method=Karachi`, `method=12,12` |
+| `asr-rule` | With `at`: `shafi` or `hanafi` | `asr-rule=hanafi` |
+| `high-latitude` | With `at`: `middle`, `seventh` or `angle`. Left out, it is seventh of the night above 48° and middle of the night elsewhere | |
+| `adjust` | With `at`: minutes to add to Athan times | `adjust=Fajr:2,Isha:-1` |
 | `widget` | Masjidal widget ID, to show its widgets | |
 | `name`, `tz` | Masjid name and time zone | `tz=America/Chicago` |
 | `fajr`, `dhuhr`, `asr`, `maghrib`, `isha` | Minutes after Athan, Early, Late and, if wanted, a fixed time | `isha=10,-2,3,20:00` |
@@ -49,7 +63,9 @@ A link can carry every setting, so there are no accounts or files to look after.
 | `view=embed` | Timetable only, for an iframe | |
 | `theme` | `light` or `dark` | |
 
-The masjid must first add this site to the key's allowed domains on Masjidal. Keys starting with `msj_sk_` are private and are refused. Masjidal shares last month, this month and the next, so another masjid sees three months at a time.
+`METHODS` in `src/calculate.js` lists the methods. `vendor/adhan.js` is an unchanged copy of [Adhan](https://github.com/batoulapps/adhan-js) (MIT), loaded only for links with `at`. To update it, replace the code under its licence and run the tests, which compare it with our own timetable. The setup page finds cities with [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api), which is free for non-commercial use; links keep the coordinates, so nothing else depends on it.
+
+On Masjidal, the masjid must first add this site to the key's allowed domains on Masjidal. Keys starting with `msj_sk_` are private and are refused. Masjidal shares last month, this month and the next, so another masjid sees three months at a time.
 
 ## Printing
 `print.html` prints a month or the Ramadan schedule on one Letter or A4 page, in color or in a separate black-and-white version.

@@ -14,7 +14,7 @@ const schedule = buildSchedule(rows, { prayers: PRAYERS, weekStart: 'Sunday', of
 
 test('settings survive a round trip through a link', () => {
   const settings = {
-    guest: true, key: KEY, widget: 'RfxLX5HXTn9Ql6cbvrV-p', name: 'Masjid An-Nur & Center #1', timeZone: 'America/Chicago', weekStart: 'Saturday',
+    guest: true, source: 'masjidal', key: KEY, widget: 'RfxLX5HXTn9Ql6cbvrV-p', name: 'Masjid An-Nur & Center #1', timeZone: 'America/Chicago', weekStart: 'Saturday',
     offsets: { Fajr: 25, Dhuhr: 15, Asr: 10, Maghrib: 7, Isha: 0 },
     thresholds: Object.fromEntries(PRAYERS.map(p => [p, { neg: -4, pos: 1 }])),
     overrides: { Dhuhr: { useFixed: true, all: '1:30 PM' } },

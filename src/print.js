@@ -73,7 +73,7 @@ const choice = {
   ...Object.fromEntries(Object.entries(TEXTS).map(([name, [standard, max]]) => [name, params.get(paramOf(name))?.slice(0, max) ?? standard])),
 };
 // Ramadan times are entered on Masjidal; a month otherwise shows this timetable
-const sourceOf = () => choice.from ?? (choice.sheet === 'ramadan' ? 'masjidal' : 'timetable');
+const sourceOf = () => (!masjid.key ? 'timetable' : null) ?? choice.from ?? (choice.sheet === 'ramadan' ? 'masjidal' : 'timetable');
 
 const word = name => choice.words[name] ?? name;
 // Masjid details belong to the settings in another masjid's link, so they go back with it
@@ -107,7 +107,7 @@ const [published, dailyCopy] = await Promise.all([loadPublished(), loadDailyCopy
 const upload = loadUpload();
 let masjidal = dailyCopy;
 let problem = published.error ?? null;
-let loading = true;
+let loading = Boolean(masjid.key);
 let rows = isUploadActive(upload, published) ? upload.rows : published.rows;
 let schedule = rows.length ? scheduleFor(rows) : [];
 
@@ -276,9 +276,12 @@ function notices(lines) {
   }
   const found = printProblems(lines, shownIqamah());
   const theirs = sourceOf() === 'masjidal';
-  if (found.noAthan.length) out.push(createNotice('warning', `No times yet for ${spans(found.noAthan)}.${masjid.guest ? ' Masjidal shares this month and the next, so come back closer to the date.' : ''}`));
+  if (found.noAthan.length) out.push(createNotice('warning', `No times yet for ${spans(found.noAthan)}.${masjid.guest && masjid.key ? ' Masjidal shares this month and the next, so come back closer to the date.' : ''}`));
   if (found.noIqamah.length) out.push(createNotice('warning', `No Iqamah ${theirs ? 'on Masjidal ' : ''}for some prayers on ${spans(found.noIqamah)}.`));
   if (found.early.length) out.push(createNotice('error', `Iqamah is before Athan on ${spans(found.early)}. Correct it ${choice.isha ? 'here or ' : ''}${theirs ? 'on Masjidal' : 'in the settings'} before printing.`));
+  if (!masjid.key && !choice.jumuah && lines.some(l => weekday(l.date) === 'Fri')) {
+    out.push(createNotice('info', `Type your Jumuah time above to print it${choice.sheet === 'ramadan' ? ' in place of Dhuhr on Fridays' : ''}.`));
+  }
   if (choice.sheet === 'ramadan' && masjidal) {
     const { repeated, missing } = fridays(lines.map(l => l.date));
     if (repeated.length) out.push(createNotice('warning', `Masjidal does not share Jumuah for ${spans(repeated)} yet, so the last known time is repeated. Check it before printing.`));
@@ -346,7 +349,7 @@ function draw(focusId) {
   document.title = `${choice.name} ${titleText()}`;
   const months = [...new Set([...schedule.map(e => monthKey(e.row.date)), choice.month])].sort();
   const clock = clockIn(dates);
-  const fromMasjidal = { placeholder: 'From Masjidal' };
+  const fromMasjidal = { placeholder: masjid.key ? 'From Masjidal' : '1:30 PM' };
   const sameTime = { placeholder: 'Same as before' };
   const fields = [
     field('Print', pick('print-sheet', [['month', 'A month'], ['ramadan', 'Ramadan schedule']], choice.sheet), v => { choice.sheet = v; choice.from = null; choice.title = null; choice.footer = null; }),
@@ -367,7 +370,7 @@ function draw(focusId) {
     ] : []),
     textField('note', 'Note', { placeholder: 'Iftar program, announcements…' }),
     field('Ink', pick('print-ink', INKS, choice.ink), v => { choice.ink = v; }),
-    field('Iqamah from', pick('print-from', SOURCES, sourceOf()), v => { choice.from = v; }),
+    masjid.key ? field('Iqamah from', pick('print-from', SOURCES, sourceOf()), v => { choice.from = v; }) : null,
     group('print-details', 'Masjid details, title and footer',
       textField('name', 'Masjid name', { required: true }),
       textField('address', 'Address'), textField('site', 'Website'), textField('phone', 'Phone'),
@@ -393,7 +396,7 @@ function draw(focusId) {
 
 window.addEventListener('hashchange', () => location.reload());
 draw();
-try {
+if (masjid.key) try {
   masjidal = await fetchMasjidal(masjidal);
   if (masjid.guest) {
     rows = rowsFromDays(masjidal.days);
@@ -403,5 +406,7 @@ try {
   console.warn('Live Masjidal times could not be read.', e);
   if (masjid.guest) problem = masjidalError(e);
 }
-loading = false;
-draw(document.activeElement?.id);
+if (loading) {
+  loading = false;
+  draw(document.activeElement?.id);
+}
