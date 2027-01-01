@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DEFAULT_OFFSETS } from '../src/masjid-config.js';
+import { changeMessage, nextChange } from '../src/message.js';
+import { addDays, expectedRamadan, jumuahTimes, printLines, printProblems, ramadanYear } from '../src/printable.js';
+import { PRAYERS, keyProblem, readLink, writeLink } from '../src/settings.js';
+import { buildSchedule } from '../src/timetable-calc.js';
+import { parseCSV } from '../src/timetable-utils.js';
+
+const KEY = 'msj_pk_abcdefghijklmnopqrstuvwxyz0123456789';
+const { rows } = parseCSV(readFileSync(new URL('../salah_timings.csv', import.meta.url), 'utf8'));
+const schedule = buildSchedule(rows, { prayers: PRAYERS, weekStart: 'Sunday', offsets: DEFAULT_OFFSETS, daily: ['Maghrib'] });
+
+test('settings survive a round trip through a link', () => {
+  const settings = {
+    guest: true, key: KEY, widget: 'RfxLX5HXTn9Ql6cbvrV-p', name: 'Masjid An-Nur & Center #1', timeZone: 'America/Chicago', weekStart: 'Saturday',
+    offsets: { Fajr: 25, Dhuhr: 15, Asr: 10, Maghrib: 7, Isha: 0 },
+    thresholds: Object.fromEntries(PRAYERS.map(p => [p, { neg: -4, pos: 1 }])),
+    overrides: { Dhuhr: { useFixed: true, all: '1:30 PM' } },
+    seasons: [{ prayer: 'Isha', from: '12-19', to: '01-16', time: '6:30 PM' }, { prayer: 'Fajr', from: '2027-02-08', to: '2027-03-09', time: '5:45 AM' }],
+  };
+  const link = writeLink(settings);
+  assert.deepEqual(readLink('', `#${link}`), { settings, view: null, theme: null, problems: [] });
+  assert.deepEqual(readLink(`?${link}`, '').settings, settings, 'a query string works too');
+  assert.ok(link.includes('dhuhr=15,-4,1,13:30') && link.includes('tz=America/Chicago'), link);
+  const ours = { guest: false, weekStart: 'Sunday', offsets: DEFAULT_OFFSETS, thresholds: {}, overrides: {}, seasons: null };
+  assert.equal(readLink('', `#${writeLink(ours)}`).settings.seasons, null, 'our own seasonal times still apply');
+  assert.deepEqual(readLink('', `#${writeLink({ ...ours, seasons: [] })}`).settings.seasons, []);
+});
+
+test('links without settings change nothing, and bad parts fall back to the default', () => {
+  assert.equal(readLink('', '').settings, null);
+  assert.deepEqual(readLink('', '#view=embed&theme=dark'), { settings: null, view: 'embed', theme: 'dark', problems: [] });
+  const { settings, problems } = readLink('', `#key=${KEY}&tz=Mars/Base&widget=<b>&fajr=900&asr=10,5,3&isha=8:15 PM&week=Blursday&season=Isha,13-40,01-01,20:00`);
+  assert.equal(problems.length, 6);
+  assert.equal(settings.timeZone, undefined);
+  assert.deepEqual(settings.offsets, DEFAULT_OFFSETS);
+  assert.deepEqual(settings.overrides, { Isha: { useFixed: true, all: '8:15 PM' } });
+  assert.deepEqual(settings.seasons, [], "another masjid never gets our seasonal times");
+});
+
+test('a private server key is refused and never kept', () => {
+  const secret = 'msj_sk_abcdefghijklmnopqrstuvwxyz';
+  assert.match(keyProblem(secret), /server key/);
+  assert.equal(readLink('', `#key=${secret}`).settings.key, '');
+  assert.equal(keyProblem(KEY), null);
+});
+
+test('the next change is found and described', () => {
+  const change = nextChange(schedule, PRAYERS.filter(p => p !== 'Maghrib'), '2027-01-15');
+  assert.equal(change.date, '2027-01-17');
+  const text = changeMessage({ name: 'Masjid Visalia', change, prayers: PRAYERS, daily: { Maghrib: 10 } });
+  assert.match(text, /^\*Masjid Visalia\*\nIqamah times from Sunday, January 17\n\n/);
+  assert.match(text, /Fajr: 6:10 AM \(was 6:15 AM\)/);
+  assert.match(text, /Maghrib: 10 minutes after Athan/);
+  assert.equal(nextChange(schedule, PRAYERS, '2031-01-01'), null);
+  assert.equal(nextChange([], PRAYERS, '2027-01-01'), null);
+});
+
+test('Ramadan dates are expected from the calendar, and the year holds if sighting moves them', () => {
+  assert.equal(expectedRamadan('2027-01-01'), '2027-02-08');
+  assert.equal(expectedRamadan('2027-02-20'), '2027-02-08', 'during Ramadan');
+  assert.equal(expectedRamadan('2027-03-20'), '2028-01-28');
+  for (const start of ['2027-02-07', '2027-02-08', '2027-02-09']) assert.equal(ramadanYear(start), 1448);
+});
+
+test('printed Iqamah comes from one source only, with gaps and mistakes reported', () => {
+  const dates = ['2027-02-08', '2027-02-09', '2027-02-10'];
+  const day = (isha, asr = 1000) => ({ Fajr: { iqamah: 400 }, Dhuhr: { iqamah: 760 }, Asr: { iqamah: asr }, Maghrib: { iqamah: 1070 }, Isha: { iqamah: isha } });
+  const published = { '2027-02-07': day(1140), '2027-02-08': day(1150), '2027-02-09': day(1150, 600) };
+  const lines = printLines(dates, { schedule, published, source: 'masjidal', prayers: PRAYERS, daily: ['Maghrib'] });
+  assert.deepEqual(lines.map(l => l.iqamah.Isha), [1150, 1150, null]);
+  assert.deepEqual(lines[0].changed, ['Isha']);
+  assert.deepEqual(printProblems(lines, PRAYERS), { noAthan: [], noIqamah: ['2027-02-10'], early: ['2027-02-09'] });
+  const ours = printLines(dates, { schedule, published, source: 'timetable', prayers: PRAYERS, daily: ['Maghrib'] });
+  assert.deepEqual(printProblems(ours, PRAYERS), { noAthan: [], noIqamah: [], early: [] });
+  assert.deepEqual(printProblems(printLines(['2040-01-01'], { schedule, source: 'timetable', prayers: PRAYERS }), PRAYERS).noAthan, ['2040-01-01']);
+  assert.equal(addDays('2027-02-28', 1), '2027-03-01');
+  assert.deepEqual(jumuahTimes(['2027-02-11', '2027-02-12'], { '2027-02-11': { Jumuah: [700] }, '2027-02-12': { Jumuah: [750, 790] } }), [750, 790]);
+});

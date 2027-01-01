@@ -12,7 +12,7 @@ export const monthLabel = key => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.s
 export const dateLabel = key => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${Number(key.slice(8))}, ${key.slice(0, 4)}`;
 
 /** Small element builder. Text is always set as text, never HTML, since cells come from uploads. */
-function el(tag, props = {}, ...children) {
+export function el(tag, props = {}, ...children) {
 	const node = document.createElement(tag);
 	for (const [name, value] of Object.entries(props)) {
 		if (value === undefined || value === null || value === false) continue;
@@ -198,12 +198,39 @@ export function renderClockCard(target, { next, following, days, shift }) {
 	target.replaceChildren(el('section', { class: 'clock-card', 'aria-label': 'Daylight saving time' },
 		el('h3', {}, next.minutes > 0 ? '⏰ Daylight saving time starts' : '⏰ Daylight saving time ends'),
 		el('p', { class: 'clock-date' }, `${DAYS[new Date(`${next.date}T00:00:00Z`).getUTCDay()]}, ${dateLabel(next.date)}`),
-		el('p', {}, `${when}, clocks go ${direction(next)} 1 hour at 2:00 AM.`),
+		el('p', {}, `${when}, clocks go ${direction(next)} ${Math.abs(next.minutes) === 60 ? '1 hour' : `${Math.abs(next.minutes)} minutes`} overnight.`),
 		shift.length ? el('table', {},
 			el('caption', {}, 'Athan times'),
 			el('thead', {}, el('tr', {}, ...['Prayer', 'Day before', 'From that day'].map(h => el('th', { scope: 'col' }, h)))),
 			el('tbody', {}, ...shift.map(s => el('tr', {}, el('th', { scope: 'row' }, s.prayer), el('td', {}, s.before), el('td', {}, s.after))))) : null,
 		following ? el('p', { class: 'clock-next' }, `After that, clocks go ${direction(following)} on ${dateLabel(following.date)}.`) : null));
+}
+
+/** Copy text, showing on the button that it worked. */
+export async function copyText(button, text) {
+	const label = button.dataset.label ?? (button.dataset.label = button.textContent);
+	try {
+		await navigator.clipboard.writeText(text);
+		button.textContent = 'Copied';
+	} catch {
+		window.prompt('Copy this:', text);
+	}
+	setTimeout(() => { button.textContent = label; }, 2000);
+}
+
+/** Card with the next Iqamah change and the message announcing it. differs lists prayers Masjidal shows otherwise. */
+export function renderChangeCard(target, { change, days, text, differs }) {
+	if (!change) { target.replaceChildren(); return; }
+	const when = days === 1 ? 'Tomorrow' : `In ${days} days`;
+	target.replaceChildren(el('section', { class: 'clock-card', 'aria-label': 'Next Iqamah change' },
+		el('h3', {}, '📣 Next Iqamah change'),
+		el('p', { class: 'clock-date' }, `${DAYS[new Date(`${change.date}T00:00:00Z`).getUTCDay()]}, ${dateLabel(change.date)}`),
+		el('p', {}, `${when}. A message to share:`),
+		el('pre', { class: 'change-message' }, text),
+		differs.length ? el('p', { class: 'change-differs' }, `Masjidal still shows a different time that day for ${differs.join(', ')}.`) : null,
+		el('div', { class: 'card-actions' },
+			el('button', { type: 'button', onclick: e => copyText(e.currentTarget, text) }, 'Copy message'),
+			navigator.share ? el('button', { type: 'button', onclick: () => navigator.share({ text }).catch(() => {}) }, 'Share') : null)));
 }
 
 /** What the icons in the Offset column mean, for the ones on show. */

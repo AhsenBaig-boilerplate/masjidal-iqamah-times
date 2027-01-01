@@ -34,6 +34,10 @@ export function parseTimings(payload, month, { parseDate, parseTime }) {
       const minutes = parseTime(iqamah[key], prayer);
       return [prayer, Number.isFinite(minutes) ? { athan, iqamah: minutes } : { athan }];
     }));
+    const sunrise = parseTime(salah.sunrise, 'Sunrise');
+    if (Number.isFinite(sunrise)) days[date].Sunrise = { athan: sunrise };
+    const jumuah = ['jummah1', 'jummah2', 'jummah3'].map(key => parseTime(iqamah[key], 'Dhuhr')).filter(Number.isFinite);
+    if (jumuah.length) days[date].Jumuah = jumuah;
   }
   if (Object.keys(days).length !== Number(monthRange(month).end.slice(8))) throw new Error(`Masjidal sent an incomplete ${month}.`);
   return days;
@@ -44,8 +48,22 @@ export async function fetchLive(months, apiKey, parsers, options = {}) {
   const results = await Promise.all(months.map(async month => {
     const { url, headers } = timingsRequest(month, apiKey);
     const res = await fetch(url, { ...options, headers: { ...headers, ...options.headers }, cache: 'no-store', signal: AbortSignal.timeout(10000) });
-    if (!res.ok) throw new Error(`Masjidal answered ${res.status}.`);
+    if (!res.ok) throw Object.assign(new Error(`Masjidal answered ${res.status}.`), { status: res.status });
     return { days: parseTimings(await res.json(), month, parsers), res };
   }));
   return { days: Object.assign({}, ...results.map(r => r.days)), responses: results.map(r => r.res) };
+}
+
+/** A "YYYY-MM" month moved by n months. */
+export function addMonths(month, n) {
+  const [year, number] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, number - 1 + n, 1)).toISOString().slice(0, 7);
+}
+
+/** Timetable rows from live days, for a masjid that has no timetable file of its own. */
+export function rowsFromDays(days) {
+  return Object.keys(days).sort().map(date => ({
+    date,
+    ...Object.fromEntries(['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].map(name => [name, days[date][name]?.athan ?? NaN])),
+  }));
 }

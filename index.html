@@ -7,24 +7,20 @@
   <link rel="stylesheet" href="./style.css?v=dev">
   <script>
     // Deploy replaces "dev" with the commit, so files are cached until they change. Fetching every
-    // module up front saves a round trip; keep this list in step with src/ (a test checks it).
+    // module up front saves a round trip; keep this list in step with what app.js imports (a test checks it).
     (function () {
       var version = 'dev';
       if (version === 'dev') version += Date.now(); // running locally: never cache
-      ['app', 'masjid-config', 'dst', 'published', 'live', 'timetable-utils', 'timetable-calc', 'timetable-layout'].forEach(function (name) {
+      ['app', 'data', 'dst', 'live', 'masjid-config', 'message', 'published', 'settings', 'timetable-calc', 'timetable-layout', 'timetable-utils'].forEach(function (name) {
         var link = document.createElement('link');
         link.rel = 'modulepreload';
         link.href = './src/' + name + '.js?v=' + version;
         document.head.appendChild(link);
       });
       window.assetVersion = version;
+      if (/[#?&]view=embed\b/.test(location.href)) document.documentElement.classList.add('embed');
     })();
   </script>
-  <!-- Masjidal timetable widget (fonts must load at page level; its shadow DOM can't load them itself) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lato:wght@400;700&family=Amiri:wght@400;700&display=swap">
-  <script async src="https://widgets.masjidal.com/timetable/v0/widget.js"></script>
 </head>
 <body>
   <div id="app-container">
@@ -33,19 +29,10 @@
       <button id="debug-toggle">🐛 Debug: OFF</button>
     </div>
     <div class="widgets">
-      <masjidal-widget
-        async
-        widget-id="RfxLX5HXTn9Ql6cbvrV-p"
-        type="prayer"
-        api-key="msj_pk_xr5nH6zSlPbNz40PhGRQyo8uasrlSnzJ0njKURo1DzU">
-      </masjidal-widget>
+      <div id="prayer-widget"></div>
       <div class="side-column">
-        <masjidal-widget
-          async
-          widget-id="RfxLX5HXTn9Ql6cbvrV-p"
-          type="announcement"
-          api-key="msj_pk_xr5nH6zSlPbNz40PhGRQyo8uasrlSnzJ0njKURo1DzU">
-        </masjidal-widget>
+        <div id="announcement-widget"></div>
+        <div id="next-change"></div>
         <div id="clock-change"></div>
       </div>
     </div>

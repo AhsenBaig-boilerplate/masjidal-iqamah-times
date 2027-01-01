@@ -170,12 +170,24 @@ test('the export lists every change and nothing else', () => {
   assert.equal(current, changes.length - 1);
 });
 
-test('index.html preloads exactly the modules in src', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const listed = /\[('app'[^\]]*)\]/.exec(html)[1].match(/[\w-]+/g).sort();
-  const files = readdirSync(new URL('../src/', import.meta.url)).map(f => f.replace(/\.js$/, '')).sort();
-  assert.deepEqual(listed, files);
-  assert.ok(html.includes("version = 'dev';") && html.includes('?v=dev"'), 'deploy.yml stamps these');
+test('each page preloads exactly the modules it imports', () => {
+  const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+  const used = new Set();
+  for (const page of ['index', 'print', 'setup']) {
+    const html = read(`${page}.html`);
+    const listed = /\[('[^\]]*)\]/.exec(html)[1].match(/[\w-]+/g).sort();
+    const found = new Set();
+    const visit = name => {
+      if (found.has(name)) return;
+      found.add(name);
+      for (const [, next] of read(`src/${name}.js`).matchAll(/import\(`\.\/([\w-]+)\.js/g)) visit(next);
+    };
+    visit(/\.\/src\/([\w-]+)\.js\?v=' \+ window/.exec(html)[1]);
+    assert.deepEqual(listed, [...found].sort(), page);
+    assert.ok(html.includes("version = 'dev';") && html.includes('.css?v=dev"'), `deploy.yml stamps these in ${page}`);
+    found.forEach(name => used.add(name));
+  }
+  assert.deepEqual([...used].sort(), readdirSync(new URL('../src/', import.meta.url)).map(f => f.replace(/\.js$/, '')).sort());
 });
 
 test('weekly rounding never goes below the Early limit, then stays as close to the offset as it can', () => {

@@ -11,6 +11,9 @@ A static, browser-based timetable for adjusting Iqamah times. No build step and 
 - Two months at a time by default, with one month and all months as options
 - Daylight saving card showing the next clock change and how Athan times shift
 - Comparison with the Iqamah times published on Masjidal
+- Printable month and Ramadan schedule
+- Message announcing the next Iqamah change, ready to share
+- Settings in a link, so any masjid on Masjidal can use the site or embed it
 - CSV upload and dynamic table rendering
 - Modern, maintainable code structure
 
@@ -28,15 +31,34 @@ Columns: `Date, Fajr, Sunrise, Zuhr, Asr, Maghrib, Isha`. Dates can be `MM/DD/YY
 
 A file uploaded in the browser is stored on that device only. It is used until a newer `salah_timings.csv` is published.
 
-## Masjidal times
-When the page opens, this month and the next are read live from the data service behind Masjidal's own widget (`src/live.js`), so a refresh always shows the latest. The service is not documented, so if it cannot be read, the daily copy below is shown instead.
+## Links, and use by other masjids
+A link can carry every setting, so there are no accounts or files to look after. `setup.html` builds one and checks the key. Options follow the `#`, which keeps them out of server logs; a `?` query string works too.
 
-The Deploy workflow reads the masjid's monthly page on Masjidal and publishes it as `masjidal_iqamah.json`. It runs on every deploy and once a day. If the page cannot be read, the last good copy stays live and the site shows how old it is. The masjid ID and time zone are in `src/masjid-config.js`.
+| Option | Meaning | Example |
+|---|---|---|
+| `key` | The masjid's Masjidal website key, `msj_pk_...`. Without it, the link is for our masjid | |
+| `widget` | Masjidal widget ID, to show its widgets | |
+| `name`, `tz` | Masjid name and time zone | `tz=America/Chicago` |
+| `fajr`, `dhuhr`, `asr`, `maghrib`, `isha` | Minutes after Athan, Early, Late and, if wanted, a fixed time | `isha=10,-2,3,20:00` |
+| `week` | Day new times start: `Sunday`, `Monday` or `Saturday` | `week=Saturday` |
+| `season` | Seasonal time, can be repeated | `season=Isha,12-19,01-16,18:30` |
+| `view=embed` | Timetable only, for an iframe | |
+| `theme` | `light` or `dark` | |
+
+The masjid must first add this site to the key's allowed domains on Masjidal. Keys starting with `msj_sk_` are private and are refused. Masjidal shares last month, this month and the next, so another masjid sees three months at a time.
+
+## Printing
+`print.html` prints a month or the Ramadan schedule on one Letter or A4 page. The Ramadan schedule takes Iqamah from Masjidal, so enter the times there; nothing is filled in where Masjidal has none. The first day is the expected one until `RAMADAN` in `src/masjid-config.js` gives the announced date. Taraweeh, the number of days and a note can be set there for everyone, or on the page, which keeps them in its link.
+
+## Masjidal times
+When the page opens, this month and the next are read live from the data service behind Masjidal's own widget (`src/live.js`), so a refresh always shows the latest. The service is not fully documented, so if it cannot be read, the daily copy below is shown instead.
+
+The Deploy workflow publishes a copy as `masjidal_iqamah.json`, on every deploy and once a day. It reads this month and the next with the website key, and later months from Masjidal's older public page, which goes by masjid ID. If neither can be read, the last good copy stays live and the site shows how old it is. The masjid ID and time zone are in `src/masjid-config.js`.
 
 GitHub pauses scheduled workflows in public repositories after 60 days without activity. If the times stop updating, re-enable Deploy in the Actions tab.
 
 ### Alerts
-After each deploy and daily check, problems are reported in one GitHub issue labelled `masjidal-alert`: an Iqamah published before Athan, or times that have not updated for more than 2 days. The issue is updated when the problems change and closed when they are fixed.
+After each deploy and daily check, problems are reported in one GitHub issue labelled `masjidal-alert`: an Iqamah published before Athan, an Athan that differs from our timetable, times that have not updated for more than 2 days, or a timetable that ends within 120 days. The issue is updated when the problems change and closed when they are fixed.
 
 ## Defaults for every visitor
-Changes made in the page are saved on that device only. To change them for everyone, edit `SEASONAL_RULES` and `DAILY_PRAYERS` in `src/masjid-config.js`, or `defaultOffsets` in `src/app.js`.
+Changes made in the page are saved on that device only. To change them for everyone, edit `SEASONAL_RULES`, `DAILY_PRAYERS` or `DEFAULT_OFFSETS` in `src/masjid-config.js`.

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Set up Iqamah times for your masjid</title>
+  <link rel="stylesheet" href="./style.css?v=dev">
+  <script>
+    // Deploy replaces "dev" with the commit, so files are cached until they change. Fetching every
+    // module up front saves a round trip; keep this list in step with what setup.js imports (a test checks it).
+    (function () {
+      var version = 'dev';
+      if (version === 'dev') version += Date.now(); // running locally: never cache
+      ['data', 'dst', 'live', 'masjid-config', 'settings', 'setup', 'timetable-calc', 'timetable-layout', 'timetable-utils'].forEach(function (name) {
+        var link = document.createElement('link');
+        link.rel = 'modulepreload';
+        link.href = './src/' + name + '.js?v=' + version;
+        document.head.appendChild(link);
+      });
+      window.assetVersion = version;
+    })();
+  </script>
+</head>
+<body>
+  <div id="app-container">
+    <main id="app"></main>
+  </div>
+  <script>
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = './src/setup.js?v=' + window.assetVersion;
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>

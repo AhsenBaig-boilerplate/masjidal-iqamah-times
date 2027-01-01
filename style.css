@@ -802,3 +802,176 @@ input[type="number"]:focus {
 [data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
   background: #64748b;
 }
+
+/* --- Cards, links that look like buttons, sharing --- */
+.section-actions,
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.section-actions {
+  justify-content: center;
+  padding: 0 8px 12px;
+}
+.section-actions .export-button {
+  margin: 0;
+}
+.card-actions button,
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  text-decoration: none;
+}
+.button-link:hover {
+  background: var(--control-hover);
+  border-color: #3b82f6;
+}
+#next-change {
+  width: 100%;
+  max-width: 400px;
+}
+.change-message,
+.setup-output pre {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.clock-card .change-differs {
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: var(--different);
+  color: var(--different-text);
+  font-size: 0.875rem;
+}
+.sharing {
+  margin-top: 20px;
+}
+.sharing p {
+  margin: 4px 0 8px;
+  color: var(--muted);
+}
+
+/* --- Embedded in another site: the timetable only --- */
+.embed body {
+  background: var(--surface);
+}
+.embed .toolbar,
+.embed .widgets {
+  display: none;
+}
+.embed #app-container {
+  height: 100vh;
+  min-height: 0;
+  padding: 0;
+}
+.embed #app {
+  flex: none;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.embed .timetable-section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.embed .month-pager {
+  padding: 8px;
+}
+.embed .table-container {
+  flex: 1;
+  max-height: none;
+}
+
+/* --- Setup page --- */
+.setup-fields {
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 700px) {
+  .setup-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.setup-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+.setup-fields small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.setup-form input,
+.setup-form select {
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+}
+.setup-table {
+  margin: 20px 0;
+  overflow-x: auto;
+}
+.setup-table th,
+.setup-table td {
+  padding: 6px 12px 6px 0;
+  text-align: left;
+}
+.setup-table input[type="number"] {
+  width: 76px;
+}
+.setup-form button,
+.setup-output button {
+  min-height: 44px;
+  padding: 0 18px;
+}
+.setup-form button[type="submit"] {
+  background: #166534;
+  border-color: #166534;
+  color: #ffffff;
+  font-weight: 600;
+}
+.setup-result {
+  margin-top: 20px;
+}
+.setup-output {
+  margin-bottom: 20px;
+}
+.setup-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+@media (max-width: 700px) {
+  .setup-table th,
+  .setup-table td {
+    padding: 6px 4px 6px 0;
+    font-size: 0.8125rem;
+  }
+  .setup-table input[type="number"] {
+    width: 50px;
+    padding: 4px 6px;
+  }
+  .setup-table input[type="time"] {
+    width: 108px;
+    padding: 4px;
+  }
+}

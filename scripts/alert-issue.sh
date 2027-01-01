@@ -4,7 +4,7 @@
 set -euo pipefail
 
 LABEL=masjidal-alert
-TITLE='Masjidal Iqamah times need attention'
+TITLE='Iqamah times need attention'
 report=${REPORT:-}
 
 number=$(gh issue list --state open --label "$LABEL" --limit 1 --json number --jq '.[0].number // empty')
