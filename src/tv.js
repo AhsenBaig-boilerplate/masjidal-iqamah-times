@@ -1,5 +1,5 @@
 // The TV screen: today's times and a countdown, for a screen left on in the masjid.
-//   tv.html#hijri=-1&jumuah=12:30 PM,1:10 PM&note=...&from=timetable&seconds=1
+//   tv.html#hijri=-1&jumuah=12:30 PM,1:10 PM&note=...&from=timetable&seconds=1&contrast=high
 // Options are kept in the address, next to any settings from a link.
 const version = new URL(import.meta.url).search;
 const [
@@ -36,6 +36,7 @@ const options = {
   note: (params.get('note') ?? '').slice(0, 200),
   from: params.get('from') === 'timetable' ? 'timetable' : 'masjidal',
   seconds: params.get('seconds') === '1',
+  contrast: params.get('contrast') === 'high' ? 'high' : '',
 };
 function address(shownTheme = /[#&?]theme=/.test(location.href) && theme) {
   const all = new URLSearchParams(fromLink ? settingsLink() : '');
@@ -44,6 +45,7 @@ function address(shownTheme = /[#&?]theme=/.test(location.href) && theme) {
   if (options.note) all.set('note', options.note);
   if (options.from === 'timetable' && masjid.key) all.set('from', options.from);
   if (options.seconds) all.set('seconds', 1);
+  if (options.contrast) all.set('contrast', options.contrast);
   if (shownTheme) all.set('theme', shownTheme);
   return `${location.pathname}${all.size ? `#${all}` : ''}`;
 }
@@ -236,7 +238,14 @@ document.getElementById('option-fields').append(...[
   masjid.key ? option('tv-from', word('Iqamah'), pick('tv-from', [['masjidal', 'From Masjidal'], ['timetable', 'From this timetable']], options.from), i => set('from', i.value)) : null,
   option('tv-note', 'Message', el('input', { id: 'tv-note', maxlength: 200, value: options.note, placeholder: 'Please silence your phone' }), i => set('note', i.value.trim())),
   option('tv-seconds', 'Clock', pick('tv-seconds', [['', 'Hours and minutes'], ['1', 'With seconds']], options.seconds ? '1' : ''), i => set('seconds', i.value === '1')),
+  option('tv-contrast', 'Colors', pick('tv-contrast', [['', 'Light or dark'], ['high', 'High contrast']], options.contrast), i => { set('contrast', i.value); showContrast(); }),
 ].filter(Boolean));
+function showContrast() {
+  document.documentElement.toggleAttribute('data-contrast', Boolean(options.contrast));
+  if (options.contrast) document.documentElement.dataset.contrast = options.contrast;
+  document.getElementById('theme-toggle').hidden = Boolean(options.contrast); // it would change nothing
+}
+showContrast();
 document.getElementById('full-screen').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {});
 });
@@ -257,7 +266,10 @@ for (const type of ['pointermove', 'pointerdown', 'keydown']) {
   addEventListener(type, e => {
     if (e.key === 'Escape' && !panel.hidden) toggleOptions(false);
     document.documentElement.classList.add('awake');
-    if (type === 'keydown' && panel.hidden && document.activeElement === document.body) openButton.focus(); // a TV remote
+    if (type === 'keydown' && panel.hidden && document.activeElement === document.body) {
+      e.preventDefault(); // the first press only shows the button; otherwise OK on a TV remote would press it too
+      openButton.focus();
+    }
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
       document.documentElement.classList.remove('awake');

@@ -23,6 +23,7 @@
       try { theme = theme || localStorage.getItem('timetableTheme'); } catch (e) { /* storage blocked */ }
       if (theme === 'system') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', theme || 'dark');
+      if (/[#?&]contrast=high\b/.test(location.href)) document.documentElement.setAttribute('data-contrast', 'high');
       // Nobody is there to reload a screen that lost its connection while loading, so try again
       setTimeout(function () { if (!window.screenStarted) location.reload(); }, 60000);
     })();

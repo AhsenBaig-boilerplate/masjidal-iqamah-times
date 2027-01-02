@@ -33,7 +33,7 @@
   --surface: #23272a;
   --surface-alt: #1b1f22;
   --text: #e5e7eb;
-  --muted: #a1a1aa;
+  --muted: #b0b0ba;
   --line: #374151;
   --line-strong: #94a3b8;
   --control: #374151;
@@ -435,6 +435,19 @@ select {
 .prayer-table tbody tr td.masjidal-cell.different {
   background: var(--different);
   color: var(--different-text);
+}
+/* A sign as well as a color, for people who cannot tell the colors apart */
+.prayer-table td.masjidal-cell.too-early::before,
+.legend-early::before {
+  content: "! ";
+  content: "! " / "";
+  font-weight: 800;
+}
+.prayer-table td.masjidal-cell.different::before,
+.legend-different::before {
+  content: "≠ ";
+  content: "≠ " / "";
+  font-weight: 800;
 }
 .legend {
   display: flex;

@@ -4,6 +4,11 @@ What people will notice, newest first. The site shows this under "What's new". E
 
 Use a **major** version when saved links or settings would stop working, **minor** for new features and **patch** for fixes.
 
+## 1.2.0 (January 1, 2027)
+
+- **Easier to see:** the TV screen marks the next prayer with an outline and an arrow, not by color alone. A new "High contrast" option shows white and yellow on black.
+- **Color blindness:** times on Masjidal that come before Athan or differ from ours now have a sign, "!" or "≠", as well as a color.
+
 ## 1.1.0 (January 1, 2027)
 
 - **TV screen:** a large clock, today's times and a countdown to the next Athan or Iqamah, for a screen in the masjid. It also shows Jumuah, new Iqamah times up to a week ahead and your own message.

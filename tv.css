@@ -24,6 +24,20 @@
   --accent-text: #ffffff;
   --gold: #f0c75e;
 }
+/* High contrast: for a bright room, or people with low vision. Used in place of light and dark. */
+[data-contrast="high"] {
+  color-scheme: dark;
+  --back: #000000;
+  --panel: #000000;
+  --text: #ffffff;
+  --soft: #ffffff;
+  --line: #8c8c8c;
+  --accent: #000000;
+  --accent-text: #ffffff;
+  --gold: #ffe600;
+  --warning: #ffffff;
+  --warning-text: #000000;
+}
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
@@ -89,8 +103,22 @@ h1 { color: var(--gold); font-size: calc(var(--u) * 2.8); line-height: 1.2; over
 .row .iqamah { color: var(--gold); font-weight: 700; }
 .row.head { flex: 0.55; color: var(--soft); font-size: calc(var(--u) * 1.9); }
 .row.sunrise { flex: 0.6; color: var(--soft); font-size: calc(var(--u) * 2.5); font-weight: 500; }
-.row.current { margin: 0 calc(var(--u) * -1); padding: 0 calc(var(--u) * 2); border-radius: calc(var(--u) * 0.8); background: var(--accent); color: var(--accent-text); }
+.row.current { margin: 0 calc(var(--u) * -1); padding: 0 calc(var(--u) * 2) 0 calc(var(--u) * 2.2); border-radius: calc(var(--u) * 0.8); background: var(--accent); color: var(--accent-text); }
+/* The next prayer is marked by an outline and an arrow too, not by color alone */
+.row.current { position: relative; border-bottom: 0; box-shadow: inset 0 0 0 calc(var(--u) * 0.35) var(--gold); }
+.row.current::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--u) * 0.75);
+  width: calc(var(--u) * 0.9);
+  height: calc(var(--u) * 1.6);
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
 .row.current .iqamah { color: inherit; }
+[data-contrast="high"] .row.current { background: var(--gold); color: #000000; }
+[data-contrast="high"] :is(.next, .times, .item) { box-shadow: inset 0 0 0 2px var(--line); }
+[data-contrast="high"] .next { box-shadow: inset 0 0 0 calc(var(--u) * 0.35) var(--gold); }
 
 /* --- Jumuah, changes and messages --- */
 .news { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: calc(var(--u) * 1); }
