@@ -91,6 +91,11 @@ button, input, select { font: inherit; }
   --fast-head: var(--fast);
   --fast-head-text: var(--fast-text);
   --friday: #eef5f0;
+  /* Ramadan rows: every other one, and Friday; each with a deeper tint for Suhoor and Iftar */
+  --stripe: #e9f2ec;
+  --stripe-fast: #f6e8c8;
+  --friday-row: #c8e2d1;
+  --friday-fast: #efd394;
   --soft: #4b5a51;
   --changed: #d3e8da;
   position: relative;
@@ -143,6 +148,10 @@ button, input, select { font: inherit; }
   --fast-head: #000;
   --fast-head-text: #fff;
   --friday: #fff;
+  --stripe: #ebebeb;
+  --stripe-fast: #dadada;
+  --friday-row: #d2d2d2;
+  --friday-fast: #c2c2c2;
   --changed: #fff;
 }
 .sheet.bw tbody tr.friday > * { border-top: 0.5mm solid #000; border-bottom: 0.5mm solid #000; }
@@ -161,16 +170,22 @@ button, input, select { font: inherit; }
 .ramadan .facts { justify-content: center; }
 .ramadan td.fast { background: var(--fast); color: var(--fast-text); font-weight: 700; }
 .ramadan thead th.fast { background: var(--fast-head); color: var(--fast-head-text); }
-.ramadan tbody tr.friday > td.fast { background: var(--fast); }
+.ramadan tbody tr:nth-child(even) > :not(.clock-side, .merged) { background: var(--stripe); }
+.ramadan tbody tr:nth-child(even) > td.fast { background: var(--stripe-fast); }
+/* Friday stands out by color, weight and lines, so it also does in gray */
+.ramadan tbody tr.friday > :not(.clock-side, .merged) { border-top: 0.6mm solid var(--main); border-bottom: 0.6mm solid var(--main); background: var(--friday-row); font-weight: 700; }
+.ramadan tbody tr.friday > td.fast { background: var(--friday-fast); }
+.ramadan tbody tr.friday > .clock-side { background: none; }
+.ramadan tbody tr.friday > td.sunrise { color: var(--ink); }
 .ramadan footer { text-align: center; }
 .ramadan .contact { margin-top: 1mm; font-weight: 600; }
 .art { display: block; flex: none; fill: currentColor; }
 
-.ramadan td.merged { background: var(--friday); }
+.ramadan tbody td.merged { background: var(--stripe); }
 .ramadan td.merged span { writing-mode: vertical-rl; font-size: 1.35em; letter-spacing: 0.12em; }
 
 /* Banner: crimson, navy and tan, after the masjid's 2026 schedule */
-.banner { --main: #1b2c5c; --red: #9b2d30; --tan: #d9b48c; --art-sky: #9b2d30; --art-strong: #e3c08f; --line: #e0c7a8; --head: #1b2c5c; --head-text: #f3dcbc; --fast: #ebd3b6; --fast-text: #16244d; --fast-head: #9b2d30; --fast-head-text: #fff; --friday: #faf4ec; --changed: #f0dfc8; padding-inline: 24mm; }
+.banner { --main: #1b2c5c; --red: #9b2d30; --tan: #d9b48c; --art-sky: #9b2d30; --art-strong: #e3c08f; --line: #e0c7a8; --head: #1b2c5c; --head-text: #f3dcbc; --fast: #ebd3b6; --fast-text: #16244d; --fast-head: #9b2d30; --fast-head-text: #fff; --stripe: #f7ecdd; --stripe-fast: #e5c9a6; --friday-row: #d2daf0; --friday-fast: #deb684; --changed: #f0dfc8; padding-inline: 24mm; }
 .banner .lattice { position: absolute; top: 10mm; left: 10mm; width: calc(100% - 20mm); height: calc(100% - 20mm); color: var(--tan); }
 .banner .banner-shape { position: absolute; top: 10mm; left: 50%; width: 104mm; height: 37mm; transform: translateX(-50%); }
 .banner header { height: 38mm; padding-bottom: 8mm; color: #fff; }
@@ -189,7 +204,7 @@ button, input, select { font: inherit; }
 .banner.bw .contact { border-top: 0.6mm solid #000; background: #fff; color: #000; }
 
 /* Star border: teal and navy, after the masjid's 2025 schedule */
-.stars { --main: #17355c; --accent: #0f766e; --line: #d5e5e5; --head: #0f766e; --head-text: #fff; --fast: #e4eef7; --fast-text: #17355c; --fast-head: #17355c; --fast-head-text: #fff; --friday: #eef7f6; --changed: #cfe8e5; padding-inline: 22mm; }
+.stars { --main: #17355c; --accent: #0f766e; --line: #d5e5e5; --head: #0f766e; --head-text: #fff; --fast: #e4eef7; --fast-text: #17355c; --fast-head: #17355c; --fast-head-text: #fff; --stripe: #e3f2f0; --stripe-fast: #d5e4f3; --friday-row: #b9e0db; --friday-fast: #b4d0ea; --changed: #cfe8e5; padding-inline: 22mm; }
 .stars .star-column { position: absolute; top: 10mm; bottom: 10mm; left: 10mm; width: 9mm; height: calc(100% - 20mm); color: #7fbdb7; }
 .stars .star-column + .star-column { right: 10mm; left: auto; }
 .stars header { color: var(--main); }
@@ -205,7 +220,7 @@ button, input, select { font: inherit; }
 .stars.bw .contact { border-top: 0.6mm solid #000; border-radius: 0; background: none; color: #000; }
 
 /* Night sky: lanterns, crescent and a skyline */
-.night { --main: #1e2a5a; --art-sky: #1e2a5a; --art-skyline: #0d1433; --art-strong: #f2c55c; --art-line: #f2c55c; --art-glow: #fff3cf; --line: #d3d6e4; --head: #e6e8f4; --fast: #fdf1d3; --fast-text: #5b3a00; --fast-head: #f2c55c; --fast-head-text: #1e2a5a; --friday: #f1f2fa; --changed: #dfe3f5; }
+.night { --main: #1e2a5a; --art-sky: #1e2a5a; --art-skyline: #0d1433; --art-strong: #f2c55c; --art-line: #f2c55c; --art-glow: #fff3cf; --line: #d3d6e4; --head: #e6e8f4; --fast: #fdf1d3; --fast-text: #5b3a00; --fast-head: #f2c55c; --fast-head-text: #1e2a5a; --stripe: #e9ecf7; --stripe-fast: #fae6b4; --friday-row: #cdd4f2; --friday-fast: #f5d37f; --changed: #dfe3f5; }
 .night .night-sky { position: absolute; top: 10mm; left: 10mm; width: calc(100% - 20mm); height: 44mm; border-radius: 2mm; }
 .night header { height: 44mm; padding-bottom: 12mm; color: #fff; }
 .night .title { max-width: 112mm; }
@@ -216,7 +231,7 @@ button, input, select { font: inherit; }
 .night.bw .night-sky { border: 0.5mm solid #000; }
 
 /* Arch: a framed page under a mihrab */
-.arch { --main: #14532d; --gold: #8a5a06; --art-sky: #14532d; --art-strong: #c8962e; --art-line: #4f8a63; --line: #dcd6c2; --head: #14532d; --head-text: #fff; --fast: #fbf3df; --fast-head: #c8962e; --fast-head-text: #1d1300; --friday: #eff5f0; }
+.arch { --main: #14532d; --gold: #8a5a06; --art-sky: #14532d; --art-strong: #c8962e; --art-line: #4f8a63; --line: #dcd6c2; --head: #14532d; --head-text: #fff; --fast: #fbf3df; --fast-head: #c8962e; --fast-head-text: #1d1300; --stripe: #ebf2e8; --stripe-fast: #f6e8c6; }
 .sheet.arch::before { content: ''; position: absolute; inset: 10mm; border: 0.9mm double var(--art-strong); border-width: 1.2mm; }
 .sheet.arch { padding: 13mm 15mm; }
 .arch .arch-shape { position: absolute; top: 11.2mm; left: 11.2mm; width: calc(100% - 22.4mm); height: 44mm; }

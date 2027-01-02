@@ -13,7 +13,7 @@ const [
     UPLOAD_KEY, UPLOAD_META_KEY, dailyOffsets, fetchMasjidal, fromLink, getSettings, isUploadActive, loadDailyCopy, loadPublished, loadUpload,
     masjid, masjidalError, problems, rowsFromDays, saveLinkOnDevice, scheduleFor, seasonalRules, settingsLink, store, today: masjidToday, updateSettings, view: pageView,
   },
-  { ALL_MONTHS, copyText, createCSVUpload, createDailyPicker, createMasjidalLegend, createMonthPager, createNotice, createOffsetControls, createOffsetLegend, createRoundingSelector, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, el, monthKey, renderChangeCard, renderClockCard, renderTimetable },
+  { ALL_MONTHS, copyText, createCSVUpload, createDailyPicker, createFinder, createLegend, createMonthPager, createNotice, createOffsetControls, createRoundingSelector, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, el, findMarks, monthKey, renderChangeCard, renderClockCard, renderTimetable, showFound },
 ] = await Promise.all([
   import(`./dst.js${version}`),
   import(`./calculate.js${version}`),
@@ -243,6 +243,9 @@ const section = document.createElement('section');
 section.className = 'timetable-section';
 document.getElementById('app-container').append(section);
 
+// The mark being looked for in the table, and the day it is on
+let finding = null;
+
 // Redraw the timetable where it is, keeping the scroll position and focus
 let redrawSection = () => {};
 
@@ -265,7 +268,7 @@ function renderChange() {
   });
 }
 
-function renderSection(schedule, today, focusId) {
+function renderSection(schedule, today, focusId, jump = false) {
   redrawSection = () => {
     const { scrollLeft, scrollTop } = section.querySelector('.table-container'); // lost once redrawn
     const focused = section.contains(document.activeElement) ? document.activeElement.id : null;
@@ -289,7 +292,20 @@ function renderSection(schedule, today, focusId) {
     published: comparing() ? masjidal.days : null,
     clockChanges: clockChanges(schedule[0].row.date, masjid.timeZone, 6),
   });
-  const offsetLegend = createOffsetLegend(entries, prayers);
+  const found = embedded ? {} : findMarks(entries, prayers, { published: comparing() ? masjidal.days : null, publishedState, formatTime });
+  const days = found[finding?.mark] ?? [];
+  if (!days.length) finding = null;
+  else if (!days.some(d => d.date === finding.date)) finding.date = (days.find(d => d.date >= today) ?? days[0]).date;
+  const find = (next, id) => {
+    const button = section.querySelector('.mark[aria-pressed="true"]')?.id;
+    const { scrollLeft, scrollTop } = section.querySelector('.table-container');
+    finding = next;
+    renderSection(schedule, today, id ?? button, Boolean(next));
+    if (!next) section.querySelector('.table-container').scrollTo(scrollLeft, scrollTop); // stay where they were looking
+  };
+  const legend = embedded ? null : createLegend(found, {
+    comparing: comparing(), selected: finding?.mark, onSelect: (mark, id) => find(mark && { mark }, id),
+  });
   const pager = createMonthPager(months, selectedMonth, todayMonth, view, (month, id) => {
     selectedMonth = month;
     renderSection(schedule, today, id);
@@ -300,14 +316,14 @@ function renderSection(schedule, today, focusId) {
   section.replaceChildren(...(embedded ? [pager, table] : [
     pager,
     ...(masjidal ? [compareToggle()] : []),
-    ...(comparing() ? [createMasjidalLegend()] : []),
     el('div', { class: 'section-actions' },
       exportButton(entries, today),
       el('a', { class: 'button-link', href: printLink('month', selectedMonth) }, 'Print this month'),
       el('a', { class: 'button-link', href: printLink('ramadan') }, 'Ramadan schedule'),
       el('a', { class: 'button-link', href: `./tv.html${fromLink ? `#${settingsLink()}` : ''}` }, 'TV screen')),
     ...masjidalNotices(schedule.map(e => e.row), today),
-    ...(offsetLegend ? [offsetLegend] : []),
+    ...(legend ? [legend] : []),
+    ...(finding ? [createFinder(days, finding.date, (date, id) => find(date && { ...finding, date }, id))] : []),
     table,
   ]));
 
@@ -317,9 +333,11 @@ function renderSection(schedule, today, focusId) {
     const headHeight = table.querySelector('thead').offsetHeight;
     table.scrollTop = todayRow.offsetTop - headHeight - todayRow.offsetHeight * 2;
   }
+  if (finding) showFound(table, finding.mark, days, finding.date, jump);
   if (focusId) {
     const target = document.getElementById(focusId);
-    (target.disabled ? document.getElementById('month-select') : target).focus({ preventScroll: true });
+    const other = { 'found-prev': 'found-next', 'found-next': 'found-prev' }[focusId]; // at either end
+    (!target || target.disabled ? document.getElementById(other) ?? document.getElementById('month-select') : target).focus({ preventScroll: true });
   }
 }
 

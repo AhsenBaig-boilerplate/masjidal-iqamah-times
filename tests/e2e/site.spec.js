@@ -12,6 +12,30 @@ test('our timetable opens on today and fits the screen', async ({ page }) => {
   expect(await fits(page)).toBe(true);
 });
 
+test('the key counts days, and steps through them in the table', async ({ page }) => {
+  const day = iqamah => ({ Asr: { athan: 870, iqamah } });
+  await page.route('**/masjidal_iqamah.json', route => route.fulfill({ json: { fetchedAt: '2027-01-06T12:00:00Z', days: {
+    '2027-01-04': day(1000), '2027-01-20': day(1000), '2027-01-21': day(1000), '2027-02-10': day(800) } } }));
+  await openAt(page, '/');
+  const differs = page.getByRole('button', { name: /^Differs from our Iqamah 3 days/ });
+  await expect(page.getByRole('button', { name: 'Before Athan 1 day' })).toBeEnabled();
+  await differs.click();
+  await expect(differs).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.finder-day')).toContainText('Wed, January 20, 2027 (2 of 3)'); // the next one from today
+  await expect(page.locator('.finder-day')).toContainText('Masjidal has 4:40 PM, ours is');
+  await expect(page.locator('.found-row')).toHaveCount(3);
+  await expect(page.locator('.found-now .date-cell')).toBeInViewport();
+  await expect(page.locator('td.found').nth(1)).toBeInViewport();
+  await page.getByRole('button', { name: 'Next day found' }).click();
+  await expect(page.locator('.finder-day')).toContainText('January 21, 2027 (3 of 3)'); // inside a merged cell
+  await expect(page.getByRole('button', { name: 'Previous day found' })).toBeFocused();
+  expect(await fits(page)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Clear' })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await expect(page.locator('.found-row, .finder')).toHaveCount(0);
+  await expect(differs).toBeFocused();
+});
+
 test('settings are kept, and go into the shared link', async ({ page }) => {
   await openAt(page, '/');
   await page.getByLabel('Round weekly Iqamah to').selectOption('10');

@@ -4,6 +4,11 @@ What people will notice, newest first. The site shows this under "What's new". E
 
 Use a **major** version when saved links or settings would stop working, **minor** for new features and **patch** for fixes.
 
+## 1.4.0 (January 2, 2027)
+
+- **Find days in the timetable:** each color and icon above the table now shows its number of days. Press one to highlight those days and step through them.
+- **Ramadan schedule:** every other row is shaded, and Fridays stand out with a deeper color, bold text and lines, in color and in black and white.
+
 ## 1.3.0 (January 2, 2027)
 
 - **Night on the TV screen:** it dims an hour after Isha Iqamah and brightens 30 minutes before Fajr Athan, all year round. It can go black or stay bright instead, and the times can be changed. In Ramadan it stays bright unless you choose otherwise.

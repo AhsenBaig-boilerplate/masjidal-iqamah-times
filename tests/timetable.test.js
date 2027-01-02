@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { formatTime, parseCSV, parseDate, parseTime } from '../src/timetable-utils.js';
 import { SEASONAL_RULES } from '../src/masjid-config.js';
-import { OFFSET_ICONS, offsetFeedback } from '../src/timetable-layout.js';
+import { OFFSET_ICONS, findMarks, offsetFeedback } from '../src/timetable-layout.js';
+import { publishedState } from '../src/published.js';
 import { buildSchedule, dayOfWeek, groupWeeks, inSeason, iqamahChanges, weekStartOf, weeklyIqamah } from '../src/timetable-calc.js';
 
 const HEADER = 'Date,Fajr,Sunrise,Zuhr,Asr,Maghrib,Isha';
@@ -247,4 +248,19 @@ test('every Offset icon is explained in the key', () => {
   ].map(p => offsetFeedback(p).icon);
   assert.deepEqual(new Set(icons), new Set(Object.keys(OFFSET_ICONS)));
   assert.equal(offsetFeedback({ season: 'used' }).icon, '📌');
+});
+
+test('each mark counts its days once, and names every prayer on them', () => {
+  const at = (iqamah, offset) => ({ iqamah, offset, min: 5, max: 15 });
+  const entries = [['2027-01-05', 10, 20], ['2027-01-06', 20, 20], ['2027-01-07', 10, null]]
+    .map(([date, fajr, asr]) => ({ row: { date }, prayers: { Fajr: at(370, fajr), Asr: at(900, asr) } }));
+  const published = { '2027-01-06': { Fajr: { athan: 352, iqamah: 350 }, Asr: { athan: 880, iqamah: 905 } }, '2027-01-07': { Fajr: { athan: 352, iqamah: 370 } } };
+  const found = findMarks(entries, ['Fajr', 'Asr'], { published, publishedState, formatTime });
+  const short = mark => found[mark].map(d => `${d.date.slice(8)} ${d.prayers.map(p => p.prayer)}`);
+  assert.deepEqual(short('early'), ['06 Fajr']);
+  assert.deepEqual(short('different'), ['06 Asr']);
+  assert.deepEqual(short('➡️'), ['05 Asr', '06 Fajr,Asr']);
+  assert.deepEqual(short('✅'), ['05 Fajr', '07 Fajr']);
+  assert.deepEqual(short('📌'), []);
+  assert.match(found.different[0].prayers[0].note, /3:05 PM, ours is 3:00 PM/);
 });

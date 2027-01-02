@@ -150,6 +150,7 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 		const isToday = date === today;
 		const tr = el('tr', {
 			class: [day === 5 && 'friday-row', isWeekStart(date) && 'first-day-row', spans[i] > 0 && 'week-start', isToday && 'today-row'].filter(Boolean).join(' ') || null,
+			'data-date': date,
 			'aria-current': isToday ? 'date' : null,
 		},
 			el('td', { class: 'date-cell' }, String(Number(date.slice(8)))),
@@ -165,6 +166,7 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 				if (column === 'Masjidal') {
 					const day = publishedDay(entry, prayer);
 					const state = publishedState(day, p.iqamah);
+					if (state !== 'ok') Object.assign(td.dataset, { mark: state, prayer });
 					td.append(time(day.iqamah));
 					if (state === 'early') {
 						td.classList.add('too-early');
@@ -180,6 +182,7 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 				else {
 					const sign = p.offset > 0 ? '+' : p.offset < 0 ? '−' : '';
 					const feedback = offsetFeedback(p);
+					if (feedback) Object.assign(td.dataset, { mark: feedback.icon, prayer });
 					td.append(`${sign}${Math.abs(p.offset)} min`);
 					if (feedback) td.append(' ', el('span', { class: 'offset-icon', role: 'img', title: feedback.title, 'aria-label': feedback.title }, feedback.icon));
 				}
@@ -246,21 +249,81 @@ export function renderChangeCard(target, { change, days, text, differs }) {
 			navigator.share ? el('button', { type: 'button', onclick: () => navigator.share({ text: message.value }).catch(() => {}) }, 'Share') : null)));
 }
 
-/** What the icons in the Offset column mean, for the ones on show. */
-export function createOffsetLegend(entries, prayers) {
-	const shown = new Set(entries.flatMap(entry => prayers
-		.filter(prayer => entry.prayers[prayer].offset !== null)
-		.map(prayer => offsetFeedback(entry.prayers[prayer])?.icon)));
-	const items = Object.entries(OFFSET_ICONS).filter(([icon]) => shown.has(icon));
-	if (!items.length) return null;
-	return el('p', { class: 'legend' }, 'Offset:', ...items.map(([icon, label]) => el('span', {}, `${icon} ${label}`)));
+/** What can be marked in a day: the Masjidal colors, then the Offset icons. */
+const MARKS = { early: 'Before Athan', different: 'Differs from our Iqamah', ...OFFSET_ICONS };
+
+/** The days that carry each mark: { mark: [{ date, prayers: [{ prayer, note }] }] }, in date order. */
+export function findMarks(entries, prayers, { published = null, publishedState = () => 'ok', formatTime }) {
+	const found = Object.fromEntries(Object.keys(MARKS).map(mark => [mark, []]));
+	for (const { row: { date }, prayers: day } of entries) {
+		const add = (mark, prayer, note) => {
+			const days = found[mark];
+			if (days.at(-1)?.date !== date) days.push({ date, prayers: [] });
+			days.at(-1).prayers.push({ prayer, note });
+		};
+		for (const prayer of prayers) {
+			const theirs = published?.[date]?.[prayer] ?? {};
+			const state = publishedState(theirs, day[prayer].iqamah);
+			if (state === 'early') add('early', prayer, `Masjidal has ${formatTime(theirs.iqamah)}, before Athan at ${formatTime(theirs.athan)}.`);
+			if (state === 'different') add('different', prayer, `Masjidal has ${formatTime(theirs.iqamah)}, ours is ${formatTime(day[prayer].iqamah)}.`);
+			const feedback = day[prayer].offset === null ? null : offsetFeedback(day[prayer]);
+			if (feedback) add(feedback.icon, prayer, feedback.title);
+		}
+	}
+	return found;
 }
 
-/** What the colours in the Masjidal column mean. */
-export function createMasjidalLegend() {
-	return el('p', { class: 'legend' },
-		el('span', { class: 'legend-early' }, 'Before Athan'),
-		el('span', { class: 'legend-different' }, 'Differs from our Iqamah'));
+/** What each color and icon means, with its number of days. Pressing one finds its days in the table. */
+export function createLegend(found, { comparing, selected, onSelect }) {
+	const item = mark => {
+		const count = found[mark].length;
+		const masjidal = !(mark in OFFSET_ICONS);
+		return el('button', {
+			type: 'button', id: `mark-${Object.keys(MARKS).indexOf(mark)}`, class: `mark${masjidal ? ` legend-${mark}` : ''}`,
+			'aria-pressed': String(mark === selected), disabled: count === 0, onclick: e => onSelect(mark === selected ? null : mark, e.currentTarget.id),
+		}, `${masjidal ? '' : `${mark} `}${MARKS[mark]} `, el('b', {}, `${count} ${count === 1 ? 'day' : 'days'}`));
+	};
+	const offsets = Object.keys(OFFSET_ICONS).filter(mark => found[mark].length);
+	if (!comparing && !offsets.length) return null;
+	return el('div', { class: 'legends', role: 'group', 'aria-label': 'Find days in the table' },
+		comparing ? el('p', { class: 'legend' }, 'Masjidal:', item('early'), item('different')) : null,
+		offsets.length ? el('p', { class: 'legend' }, 'Offset:', ...offsets.map(item)) : null,
+		selected ? null : el('p', { class: 'legend-hint' }, 'Press one to find its days.'));
+}
+
+/** Steps through the days that carry a mark. onStep receives a date, or null to stop. */
+export function createFinder(days, date, onStep) {
+	const index = days.findIndex(d => d.date === date);
+	const step = (id, label, text, target) => el('button', {
+		type: 'button', id, 'aria-label': label, disabled: !target, onclick: () => onStep(target.date, id),
+	}, text);
+	return el('div', { class: 'finder' },
+		step('found-prev', 'Previous day found', '‹', days[index - 1]),
+		el('div', { class: 'finder-day', role: 'status' },
+			el('b', {}, `${DAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}, ${dateLabel(date)}`), ` (${index + 1} of ${days.length})`,
+			...days[index].prayers.map(({ prayer, note }) => el('span', {}, `${prayer}: ${note}`))),
+		step('found-next', 'Next day found', '›', days[index + 1]),
+		el('button', { type: 'button', id: 'found-clear', onclick: () => onStep(null) }, 'Clear'));
+}
+
+/** Mark the found days in the table, and with scroll bring the chosen one into view inside it. */
+export function showFound(table, mark, days, date, scroll) {
+	const dates = new Set(days.map(d => d.date));
+	const rows = [...table.querySelectorAll('tr[data-date]')];
+	for (const row of rows) {
+		row.classList.toggle('found-row', dates.has(row.dataset.date));
+		row.classList.toggle('found-now', row.dataset.date === date);
+	}
+	const cells = [...table.querySelectorAll('td[data-mark]')].filter(td => td.dataset.mark === mark);
+	for (const cell of cells) cell.classList.add('found');
+	if (!scroll) return;
+	const row = rows.find(r => r.dataset.date === date);
+	const { prayer } = days.find(d => d.date === date).prayers[0];
+	// The cell may have started on an earlier day of the week
+	const cell = cells.findLast(td => td.dataset.prayer === prayer && td.parentElement.dataset.date <= date);
+	const left = row.querySelector('.date-cell').offsetWidth;
+	table.scrollTop = row.offsetTop - table.querySelector('thead').offsetHeight - row.offsetHeight * 2;
+	table.scrollLeft = cell.offsetLeft - left - Math.max(0, table.clientWidth - left - cell.offsetWidth) / 2;
 }
 
 export function createCSVUpload(app, onUpload) {
