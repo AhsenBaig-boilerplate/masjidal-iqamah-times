@@ -66,7 +66,7 @@ test('the timetable can be read with every kind of color vision', () => {
     check(`timetable, ${name}`, colors('style.css', selector), [
       ['text', 'surface'], ['text', 'surface-alt'], ['muted', 'surface'], ['muted', 'surface-alt'], ['muted', 'friday'], ['muted', 'first-day'], ['white', 'head'],
       ['iqamah-text', 'iqamah'], ['sunrise-text', 'sunrise'], ['today-text', 'today'],
-      ['text', 'friday'], ['text', 'first-day'], ['text', 'info'], ['text', 'warning'], ['text', 'error'], ['different-text', 'different'],
+      ['text', 'friday'], ['text', 'first-day'], ['text', 'info'], ['text', 'warning'], ['text', 'error'], ['different-text', 'different'], ['found-text', 'found'], ['found-now-text', 'found-now'],
     ], 4.5);
   }
 });
