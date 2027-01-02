@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countdown, dayTimes, drift, eventsOf, hijriLabel, instantOf, iqamahChange, isNight, nextEvent, timeInZone } from '../src/tv-times.js';
+import { arabicEvent, countdown, dayTimes, drift, eventsOf, hijriLabels, instantOf, iqamahChange, isNight, nextEvent, timeInZone } from '../src/tv-times.js';
 
 const LA = 'America/Los_Angeles';
 const athan = { Fajr: 352, Sunrise: 429, Dhuhr: 721, Asr: 876, Maghrib: 894, Isha: 970 };
@@ -96,7 +96,7 @@ test('night runs from after Isha Iqamah to before the next Fajr, also past midni
 
 test('the screen stays bright on every night of Ramadan, from the first Taraweeh, unless asked', () => {
   const night = (date, more) => isNight([day(date), day(new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10))], instantOf(date, 1300, LA), LA, { after: 60, before: 30, ...more });
-  const first = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2027, 0, 25 + i)).toISOString().slice(0, 10)).find(d => hijriLabel(d).startsWith('Ramadan 1,'));
+  const first = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2027, 0, 25 + i)).toISOString().slice(0, 10)).find(d => hijriLabels(d).english.startsWith('Ramadan 1,'));
   const before = n => new Date(Date.parse(first) - n * 86400000).toISOString().slice(0, 10);
   assert.deepEqual([night(before(2)), night(before(1)), night(first)], [true, false, false]);
   assert.equal(night(first, { ramadan: true }), true);
@@ -112,8 +112,18 @@ test('the picture moves one step at a time, evenly, over the whole day', () => {
   assert.equal(new Set(places.map(p => p.map(n => n.toFixed(2).replace('-0.00', '0.00')).join())).size, 49);
 });
 
+test('events are named in Arabic', () => {
+  assert.equal(arabicEvent({ kind: 'athan', name: 'Dhuhr' }), 'أذان الظهر');
+  assert.equal(arabicEvent({ kind: 'iqamah', name: 'Isha' }), 'إقامة العشاء');
+  assert.equal(arabicEvent({ kind: 'jumuah', name: 'Dhuhr', number: 2, of: 3 }), 'الجمعة الثانية');
+  assert.equal(arabicEvent({ kind: 'jumuah', name: 'Dhuhr', number: 1, of: 1 }), 'الجمعة');
+  assert.equal(arabicEvent({ kind: 'sunrise', name: 'Sunrise' }), 'الشروق');
+});
+
 test('countdown and Hijri date', () => {
   assert.deepEqual([3849000, 249000, 400, -5].map(countdown), ['1:04:09', '4:09', '0:01', '0:00']);
-  assert.match(hijriLabel('2027-02-09'), /^Ramadan \d, 1448$/);
-  assert.notEqual(hijriLabel('2027-01-06', -1), hijriLabel('2027-01-06'));
+  assert.deepEqual(hijriLabels('2027-01-02'), { english: 'Rajab 24, 1448 AH', arabic: 'السبت ٢٤ رجب ١٤٤٨ هـ' });
+  assert.deepEqual(hijriLabels('2027-01-02', -1), { english: 'Rajab 23, 1448 AH', arabic: 'السبت ٢٣ رجب ١٤٤٨ هـ' }, 'the weekday stays');
+  const months = new Set(Array.from({ length: 360 }, (_, i) => hijriLabels('2026-07-01', i).english.replace(/ \d+, .*/, '')));
+  assert.equal(months.size, 12);
 });

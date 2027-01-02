@@ -10,7 +10,7 @@ const [
   { addDays, readTimes },
   { copyText, dateLabel, el },
   { formatTime, parseTime },
-  { countdown, dayTimes, drift, hijriLabel, iqamahChange, isNight, nextEvent, timeInZone },
+  { ARABIC, arabicEvent, countdown, dayTimes, drift, hijriLabels, iqamahChange, isNight, nextEvent, timeInZone },
 ] = await Promise.all([
   import(`./dst.js${version}`),
   import(`./settings.js${version}`),
@@ -41,6 +41,7 @@ const nightMinutes = name => {
   return /^\d{1,3}$/.test(text) && Number(text) >= least && Number(text) <= most ? Number(text) : standard;
 };
 const options = {
+  arabic: params.get('arabic') !== '0',
   hijri: /^-?[0-2]$/.test(params.get('hijri')) ? Number(params.get('hijri')) : 0,
   jumuah: (params.get('jumuah') ?? masjid.jumuah ?? '').slice(0, CONTACT.jumuah),
   note: (params.get('note') ?? '').slice(0, 200),
@@ -55,6 +56,7 @@ const options = {
 function address(shownTheme = /[#&?]theme=/.test(location.href) && theme) {
   const all = new URLSearchParams(fromLink ? settingsLink() : '');
   if (options.hijri) all.set('hijri', options.hijri);
+  if (!options.arabic) all.set('arabic', '0');
   if (options.jumuah !== (masjid.jumuah ?? '')) all.set('jumuah', options.jumuah);
   if (options.note) all.set('note', options.note);
   if (options.from === 'timetable' && masjid.key) all.set('from', options.from);
@@ -155,17 +157,20 @@ const LABEL = {
   sunrise: () => [word('Sunrise'), 'in'],
 };
 
+/** Text in Arabic, or nothing when it is turned off. */
+const arabic = (text, props = {}) => (options.arabic ? el('span', { class: 'arabic', lang: 'ar', dir: 'rtl', ...props }, text) : null);
+
 function drawTable(day, event, today) {
-  const key = JSON.stringify([day, event, today]);
+  const key = JSON.stringify([day, event, today, options.arabic]);
   const friday = day.jumuah.length > 0;
-  const row = (name, label, athan, iqamah) => el('div', { class: `row${event?.name === name ? ' current' : ''}${name === 'Sunrise' ? ' sunrise' : ''}`, role: 'row' },
-    el('span', { role: 'rowheader' }, label), el('span', { role: 'cell' }, ...time(athan)), el('span', { role: 'cell', class: 'iqamah' }, ...iqamah));
+  const row = (name, label, athan, iqamah, inArabic = ARABIC[name]) => el('div', { class: `row${event?.name === name ? ' current' : ''}${name === 'Sunrise' ? ' sunrise' : ''}`, role: 'row' },
+    el('span', { role: 'rowheader' }, label), el('span', { role: 'cell' }, ...time(athan)), el('span', { role: 'cell', class: 'iqamah' }, ...iqamah), arabic(inArabic, { role: 'cell' }));
   replace(table, key,
     el('div', { class: 'row head', role: 'row' },
       el('span', { role: 'columnheader' }, day.date === today ? 'Today' : day.date > today ? 'Tomorrow' : 'Tonight'),
-      el('span', { role: 'columnheader' }, word('Athan')), el('span', { role: 'columnheader' }, word('Iqamah'))),
+      ...['Athan', 'Iqamah'].map(name => el('span', { role: 'columnheader' }, word(name), arabic(ARABIC[name]))), arabic('الصلاة', { role: 'columnheader' })),
     ...prayers.flatMap(p => [
-      row(p, p === 'Dhuhr' && friday ? word('Jumuah') : word(p), day.athan[p], time(p === 'Dhuhr' && friday ? (event?.kind === 'jumuah' ? event.minutes : day.jumuah[0]) : day.iqamah[p])),
+      row(p, p === 'Dhuhr' && friday ? word('Jumuah') : word(p), day.athan[p], time(p === 'Dhuhr' && friday ? (event?.kind === 'jumuah' ? event.minutes : day.jumuah[0]) : day.iqamah[p]), ARABIC[p === 'Dhuhr' && friday ? 'Jumuah' : p]),
       ...(p === 'Fajr' ? [row('Sunrise', word('Sunrise'), day.athan.Sunrise, [])] : []),
     ]));
 }
@@ -198,7 +203,9 @@ let night = false;
 let usedAt = -Infinity; // when someone last touched the screen
 /** The parts that change by the minute or with the times. */
 function drawMinute(now, at) {
-  replace(dates, `${at.date}${options.hijri}`, longDate(at.date), el('br'), hijriLabel(at.date, options.hijri));
+  const hijri = hijriLabels(at.date, options.hijri);
+  replace(dates, `${at.date}${options.hijri}${options.arabic}`, longDate(at.date),
+    ...(hijri ? [el('span', {}, hijri.english), arabic(hijri.arabic)] : []));
   // Moving the picture within its margins keeps it from burning into the screen
   screen.style.translate = drift(at.hour * 60 + at.minute).map(n => `calc(var(--u) * ${(n * 1.5).toFixed(2)})`).join(' ');
   // Yesterday's Isha can be after midnight, and the day ends with tomorrow's Fajr
@@ -216,9 +223,9 @@ function drawMinute(now, at) {
   }
   drawTable(shown, event, at.date);
   const [label, joint] = LABEL[event.kind](event.name, event);
-  replace(next, `${event.kind}${event.name}${event.at}${event.now}`, ...(event.now
-    ? [el('p', {}, 'It is time for'), el('p', { class: 'count' }, label)]
-    : [el('p', {}, `${label} ${joint}`), el('p', { class: 'count', role: 'timer' })]));
+  replace(next, `${event.kind}${event.name}${event.at}${event.now}${options.arabic}`, ...(event.now
+    ? [el('p', {}, 'It is time for'), el('p', { class: 'count' }, label, arabic(arabicEvent(event)))]
+    : [el('p', {}, `${label} ${joint}`, arabic(`${arabicEvent(event)} بعد`)), el('p', { class: 'count', role: 'timer' })]));
   next.classList.toggle('now', event.now);
 }
 
@@ -262,6 +269,7 @@ const nightField = (name, label) => {
 };
 const jumuahInput = el('input', { id: 'tv-jumuah', maxlength: CONTACT.jumuah, placeholder: masjid.key ? 'From Masjidal' : '12:30 PM, 1:10 PM', value: options.jumuah });
 document.getElementById('option-fields').append(...[
+  option('tv-arabic', 'Arabic', pick('tv-arabic', [[1, 'Show'], [0, 'Hide']], Number(options.arabic)), i => set('arabic', i.value === '1')),
   option('tv-hijri', 'Hijri date', pick('tv-hijri', [[-2, '2 days earlier'], [-1, '1 day earlier'], [0, 'As calculated'], [1, '1 day later'], [2, '2 days later']], options.hijri), i => set('hijri', Number(i.value))),
   option('tv-jumuah', word('Jumuah'), jumuahInput, i => {
     i.setCustomValidity(!i.value.trim() || readTimes(i.value, 'Dhuhr', parseTime) ? '' : 'Write times like 12:30 PM, 1:10 PM.');
