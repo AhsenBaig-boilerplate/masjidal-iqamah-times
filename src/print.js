@@ -9,7 +9,7 @@ const [
   { CONTACT, PRAYERS: prayers, WORDS, readWords, writeWords },
   { dailyOffsets, fetchMasjidal, fromLink, isUploadActive, loadDailyCopy, loadPublished, loadUpload, masjid, masjidalError, rowsFromDays, scheduleFor, settingsLink, theme, today: masjidToday },
   { arch, banner, lattice, moon, nightSky, rosette, starColumn },
-  { addDays, clockPeriods, expectedRamadan, followingAthan, jumuahOnFridays, jumuahPeriods, mergedRows, printLines, printProblems, ramadanYear, readTimes },
+  { addDays, clockPeriods, expectedRamadan, followingAthan, jumuahOnFridays, jumuahPeriods, listOf, mergedRows, printLines, printProblems, ramadanYear, readTimes },
   { copyText, createNotice, dateLabel, el, monthKey, monthLabel },
   { formatTime, parseDate, parseTime },
 ] = await Promise.all([
@@ -49,8 +49,8 @@ const TEXTS = {
   title: [null, 60],
   arabic: ['رمضان كريم', 40],
   footer: [null, 250],
-  jumuah: ['', 40],
-  jumuah2: ['', 40],
+  jumuah: [masjid.jumuah ?? '', CONTACT.jumuah],
+  jumuah2: ['', CONTACT.jumuah],
   isha: ['', 20],
   isha2: ['', 20],
   taraweeh: [ours.taraweeh, 60],
@@ -137,7 +137,7 @@ function linesFor(dates) {
   return lines.map(l => ({ ...l, iqamah: { ...l.iqamah, Isha: typedOn(own, l.date, clockIn(dates))[0] }, changed: without(l.changed), follows: without(l.follows) }));
 }
 const jumuah = dates => jumuahPeriods(fridays(dates).times)
-  .map(({ from, times }, i) => `${times.map(formatTime).join(' and ')}${i ? ` from ${shortDate(from)}` : ''}`).join('; ');
+  .map(({ from, times }, i) => `${listOf(times.map(formatTime))}${i ? ` from ${shortDate(from)}` : ''}`).join('; ');
 const iqamahCell = (line, prayer) => el('td', { class: `iqamah${line.changed.includes(prayer) ? ' changed' : ''}` }, time(line.iqamah[prayer]));
 const facts = items => el('dl', { class: 'facts' }, ...items.filter(([, value]) => value).map(([name, value]) => el('div', {}, el('dt', {}, name), el('dd', {}, value))));
 const shaded = lines => (lines.some(l => l.changed.length) ? `Boxed ${word('Iqamah')} times are new that day.` : null);
@@ -224,7 +224,7 @@ function ramadanColumns(lines) {
 }
 
 const autoFooter = (lines, friday) => [
-  friday && `On Fridays, the ${word('Dhuhr')} column shows the first ${word('Jumuah')}.`,
+  friday && `On Fridays, the ${word('Dhuhr')} column shows ${/ and /.test(friday) ? 'the first ' : ''}${word('Jumuah')}.`,
   choice.times === 'iqamah' && shaded(lines),
   `The start of ${word('Ramadan')} and Eid depend on the moon.`,
 ].filter(Boolean).join(' ');
@@ -350,7 +350,7 @@ function draw(focusId) {
   document.title = `${choice.name} ${titleText()}`;
   const months = [...new Set([...schedule.map(e => monthKey(e.row.date)), choice.month])].sort();
   const clock = clockIn(dates);
-  const fromMasjidal = { placeholder: masjid.key ? 'From Masjidal' : '1:30 PM' };
+  const fromMasjidal = { placeholder: masjid.key ? 'From Masjidal' : '12:30 PM, 1:10 PM' };
   const sameTime = { placeholder: 'Same as before' };
   const fields = [
     field('Print', pick('print-sheet', [['month', 'A month'], ['ramadan', 'Ramadan schedule']], choice.sheet), v => { choice.sheet = v; choice.from = null; choice.title = null; choice.footer = null; }),

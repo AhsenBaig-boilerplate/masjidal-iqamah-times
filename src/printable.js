@@ -80,11 +80,14 @@ export function jumuahOnFridays(dates, published, clockChange = null) {
   return result;
 }
 
-/** Times typed on the page, "12:30 PM, 1:10 PM", as minutes; null if any part is not a time. */
+/** Any number of times typed on a page, "12:30 PM, 1:10 PM", as minutes in order; null if any part is not a time. */
 export function readTimes(text, prayer, parseTime) {
   const times = text.split(/,|&|\band\b/).map(s => s.trim()).filter(Boolean).map(s => parseTime(s, prayer));
-  return times.length && times.every(Number.isFinite) ? times : null;
+  return times.length && times.every(Number.isFinite) ? [...new Set(times)].sort((a, b) => a - b) : null;
 }
+
+/** "A", "A and B" or "A, B and C" */
+export const listOf = items => [items.slice(0, -1).join(', '), ...items.slice(-1)].filter(Boolean).join(' and ');
 
 /** The same as periods: [{ from: date, times }], with an entry for each change. */
 export function jumuahPeriods(times) {

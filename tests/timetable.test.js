@@ -173,7 +173,7 @@ test('the export lists every change and nothing else', () => {
 test('each page preloads exactly the modules it imports', () => {
   const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
   const used = new Set();
-  for (const page of ['index', 'print', 'setup']) {
+  for (const page of ['index', 'print', 'setup', 'tv']) {
     const html = read(`${page}.html`);
     const listed = /\[('[^\]]*)\]/.exec(html)[1].match(/[\w-]+/g).sort();
     const found = new Set();

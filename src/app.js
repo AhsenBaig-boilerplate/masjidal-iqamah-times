@@ -127,6 +127,7 @@ function sourceNotices(source, today) {
   if (masjidalProblem) notices.push(createNotice('error', masjidalProblem));
   if (uploadError) notices.push(createNotice('error', uploadError));
   if (published.error) notices.push(createNotice('error', published.error));
+  if (published.keptFrom) notices.push(createNotice('warning', `The timetable could not be read just now. Showing the one from ${dateLabel(dateInZone(new Date(published.keptFrom), masjid.timeZone))}.`));
   if (usingUpload()) {
     notices.push(createNotice('info', `Showing your uploaded file${upload.name ? ` ${upload.name}` : ''} (${range}), on this device only.`,
       published.rows.length ? [{ label: 'Use published timetable', onClick: () => setUploadActive(false) }] : []));
@@ -153,8 +154,8 @@ async function refreshFromMasjidal() {
     masjidalProblem = null;
   } catch (e) {
     console.warn('Live Masjidal times could not be read.', e);
-    if (!masjid.guest || published.rows.length) return; // times already on show stay
-    masjidalProblem = masjidalError(e);
+    if (!masjid.guest || masjidal?.live) return; // times read while the page was open stay
+    masjidalProblem = `${masjidalError(e)}${masjidal ? ` Showing the times read on ${dateLabel(dateInZone(new Date(masjidal.fetchedAt), masjid.timeZone))}.` : ''}`;
   }
   if (masjid.guest) renderInPlace();
   else {
@@ -303,7 +304,8 @@ function renderSection(schedule, today, focusId) {
     el('div', { class: 'section-actions' },
       exportButton(entries, today),
       el('a', { class: 'button-link', href: printLink('month', selectedMonth) }, 'Print this month'),
-      el('a', { class: 'button-link', href: printLink('ramadan') }, 'Ramadan schedule')),
+      el('a', { class: 'button-link', href: printLink('ramadan') }, 'Ramadan schedule'),
+      el('a', { class: 'button-link', href: `./tv.html${fromLink ? `#${settingsLink()}` : ''}` }, 'TV screen')),
     ...masjidalNotices(schedule.map(e => e.row), today),
     ...(offsetLegend ? [offsetLegend] : []),
     table,
@@ -407,7 +409,8 @@ async function stayCurrent() {
   if (!(masjid.guest && masjid.key)) { // those times all come from Masjidal
     const [latest, copy] = await Promise.all([loadPublished(), loadDailyCopy()]);
     if (copy && (!masjidal || copy.fetchedAt > masjidal.fetchedAt)) masjidal = copy;
-    const changed = latest.rows.length && JSON.stringify(latest.rows) !== JSON.stringify(published.rows);
+    const changed = latest.rows.length && !latest.keptFrom
+      && (published.keptFrom || JSON.stringify(latest.rows) !== JSON.stringify(published.rows));
     if (changed && typing()) refreshedAt = 0; // started typing meanwhile: try again soon
     else if (changed) {
       published = latest;

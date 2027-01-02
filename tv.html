@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" data-default-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="version" content="dev">
+  <title>Prayer times: TV screen</title>
+  <link rel="stylesheet" href="./tv.css?v=dev">
+  <script>
+    // See index.html for how versions and preloading work
+    (function () {
+      var version = 'dev';
+      if (version === 'dev') version += Date.now();
+      ['calculate', 'data', 'dst', 'live', 'masjid-config', 'printable', 'settings', 'theme', 'timetable-calc', 'timetable-layout', 'timetable-utils', 'tv', 'tv-times', 'version'].forEach(function (name) {
+        var link = document.createElement('link');
+        link.rel = 'modulepreload';
+        link.href = './src/' + name + '.js?v=' + version;
+        document.head.appendChild(link);
+      });
+      window.assetVersion = version;
+      // Dark unless the link or this device says otherwise: easier on the eyes on a large screen
+      var theme = (/[#?&]theme=(light|dark)\b/.exec(location.href) || [])[1];
+      try { theme = theme || localStorage.getItem('timetableTheme'); } catch (e) { /* storage blocked */ }
+      if (theme === 'system') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', theme || 'dark');
+      // Nobody is there to reload a screen that lost its connection while loading, so try again
+      setTimeout(function () { if (!window.screenStarted) location.reload(); }, 60000);
+    })();
+  </script>
+</head>
+<body>
+  <main id="screen"></main>
+  <button type="button" id="open-options" aria-expanded="false" aria-controls="options">Options</button>
+  <aside id="options" hidden aria-label="Options">
+    <div class="actions">
+      <button type="button" id="full-screen">Full screen</button>
+      <button type="button" id="theme-toggle">🌗 System</button>
+      <button type="button" id="copy-link">Copy link for the TV</button>
+      <button type="button" id="close-options">Close</button>
+    </div>
+    <div id="option-fields"></div>
+    <p><a id="back" href="./">Back to the timetable</a></p>
+  </aside>
+  <script>
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = './src/tv.js?v=' + window.assetVersion;
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>

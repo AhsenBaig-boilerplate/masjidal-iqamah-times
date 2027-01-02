@@ -14,6 +14,8 @@ A static, browser-based timetable for adjusting Iqamah times. The site has no pa
 - Printable month and Ramadan schedule
 - Message announcing the next Iqamah change, ready to share
 - Settings in a link, so any masjid, on Masjidal or not, can use the site or embed it
+- TV screen with a countdown, for a screen in the masjid
+- Opens without a connection, with the last times read
 - Updates itself while left open, with a version picker and release notes
 - CSV upload and dynamic table rendering
 - Modern, maintainable code structure
@@ -61,6 +63,7 @@ Options follow the `#`, which keeps them out of server logs; a `?` query string 
 | `daily` | Prayers whose Iqamah follows Athan every day, or `none` | `daily=Maghrib,Fajr` |
 | `round` | Round weekly Iqamah to 5, 10, 15 or 30 minutes | `round=15` |
 | `address`, `site`, `phone` | Shown on printed sheets | |
+| `jumuah` | Jumuah, one time or several, for the TV screen and printed sheets. Without it, the times on Masjidal are used | `jumuah=12:30 PM,1:10 PM` |
 | `words` | Own spelling of prayers and headings | `words=Dhuhr:Zuhr,Suhoor:Sahur` |
 | `week` | Day new times start: `Sunday`, `Monday` or `Saturday` | `week=Saturday` |
 | `season` | Seasonal time, can be repeated | `season=Isha,12-19,01-16,18:30` |
@@ -79,6 +82,24 @@ The Ramadan schedule has five designs: Banner, Star border, Night sky, Arch and 
 Iqamah on it comes from Masjidal, so enter the times there; nothing is filled in where Masjidal has none. Every text on a sheet can be changed on the page: name, contact details, title, Arabic greeting, bottom line, headings, and the Jumuah and Isha times, with a second time for after a clock change.
 
 `RAMADAN` in `src/masjid-config.js` holds the start date once announced, suhoor, Taraweeh, Eid, a note and the design for everyone. The same can be changed on the page, which keeps it in its link.
+
+## TV screen
+`tv.html` is for a screen left on in the masjid. Move the pointer, touch the screen or press a key on the remote for its options: full screen, Hijri date, Jumuah, a message, seconds and theme. They are kept in the address, so "Copy link for the TV" opens it the same way there. It works with another masjid's settings link too.
+
+| Option | Meaning | Example |
+|---|---|---|
+| `hijri` | Days to move the Hijri date, -2 to 2 | `hijri=-1` |
+| `jumuah` | Jumuah, instead of the times on Masjidal | `jumuah=12:30 PM,1:10 PM` |
+| `note` | Message at the bottom | |
+| `from=timetable` | Our Iqamah, instead of the one on Masjidal | |
+| `seconds=1` | Clock with seconds | |
+
+**Iqamah is the one published on Masjidal**, so the screen matches the Masjidal app. Our own is shown where Masjidal has none, or has one before Athan. New times are announced up to 7 days ahead, except for prayers that move with Athan every day.
+
+The screen reads the times every 10 minutes, updates itself, asks the browser to keep the display on and moves the picture by a few pixels to avoid burn-in. It warns when the device's clock is more than 2 minutes off, or when times could not be read for 45 minutes.
+
+## Without a connection
+`sw.js` keeps a copy of the pages and code of the version in use. Pages always come from the network when there is one. `src/data.js` keeps the last timetable and Masjidal times that were read on the device, and each page says when it is using them.
 
 ## Clock changes and dark mode
 When clocks change, the timetable has a heading at that date, and printed sheets group the days under "Standard time" and "Daylight saving time". Dates come from the time zone, so none are hard-coded.

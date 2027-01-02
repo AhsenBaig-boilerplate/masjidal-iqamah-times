@@ -18,7 +18,8 @@ export const ROUNDINGS = [5, 10, 15, 30];
 // Words a masjid may spell its own way, such as Zuhr or Sahur
 export const WORDS = ['Ramadan', 'Suhoor', 'Fajr', 'Sunrise', 'Dhuhr', 'Jumuah', 'Asr', 'Maghrib', 'Iftar', 'Isha', 'Taraweeh', 'Eid prayer', 'Athan', 'Iqamah'];
 // Details shown on printed sheets, with the most characters each may have
-export const CONTACT = { address: 120, site: 80, phone: 40 };
+// Another masjid's details, and the most characters for each. jumuah is one time or several: "12:30 PM, 1:10 PM"
+export const CONTACT = { address: 120, site: 80, phone: 40, jumuah: 150 };
 const KEY = /^msj_pk_[\w-]{16,120}$/;
 const WIDGET = /^[\w-]{6,64}$/;
 // Where another masjid's Athan times come from, by the option that names it. The first one given is used.

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { readChangelog } from './changelog.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SITE = /^(src|vendor|CNAME|salah_timings\.csv|[\w-]+\.(html|css))$/;
+const SITE = /^(src|vendor|CNAME|sw\.js|salah_timings\.csv|[\w-]+\.(html|css))$/;
 const CONFIG = 'src/masjid-config.js';
 const TIMES = ['salah_timings.csv', 'masjidal_iqamah.json', CONFIG];
 const MAX_RELEASES = 20;
@@ -48,6 +48,19 @@ function stamp(folder, build, version) {
   }
 }
 
+/** Tell the service worker which files make up the build. Releases before 1.1.0 have none. */
+function listFiles(folder, build) {
+  const path = join(folder, 'sw.js');
+  if (!existsSync(path)) return;
+  const files = [
+    ...readdirSync(folder).filter(n => n.endsWith('.html')),
+    ...[...readdirSync(folder).filter(n => n.endsWith('.css')), ...['src', 'vendor'].flatMap(d => readdirSync(join(folder, d)).map(n => `${d}/${n}`))].map(n => `${n}?v=${build}`),
+  ];
+  const worker = readFileSync(path, 'utf8').replace("const BUILD = 'dev';", `const BUILD = '${build}';`).replace('const FILES = [];', `const FILES = ${JSON.stringify(files)};`);
+  if (!worker.includes(`'${build}'`) || worker.includes('const FILES = [];')) throw new Error('sw.js could not be given its files.');
+  writeFileSync(path, worker);
+}
+
 const exportsOf = file => [...readFileSync(file, 'utf8').matchAll(/^export const (\w+)/gm)].map(m => m[1]);
 
 // --- The latest version ---
@@ -64,6 +77,7 @@ const tags = git('tag', '--list', 'v*').split('\n').filter(t => /^v\d+\.\d+\.\d+
 const released = tags.includes(`v${number}`) && git('rev-list', '-n', '1', `v${number}`) === git('rev-parse', 'HEAD');
 const version = released ? number : `${number}+${build}`;
 stamp(output, build, version);
+listFiles(output, build);
 
 // --- Releases ---
 const releases = [];
@@ -84,6 +98,7 @@ function addRelease(id, source, commit) {
   }
   const config = createHash('sha256').update(readFileSync(join(folder, CONFIG))).digest('hex').slice(0, 7);
   stamp(folder, `${commit}-${config}`, id);
+  listFiles(folder, `${commit}-${config}`);
   releases.push({ version: id, path, date: log.find(e => e.version === id)?.date ?? '' });
 }
 if (testRelease) addRelease(testRelease, ROOT, build);

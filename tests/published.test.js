@@ -81,14 +81,14 @@ test('live times are read, and anything incomplete or unexpected is refused', ()
   const day = d => ({
     date: new Date(Date.UTC(2027, 1, d)).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
     salah: { fajr: '5:45 AM', sunrise: '6:58 AM', zuhr: '12:11 PM', asr: '3:02 PM', maghrib: '5:24 PM', isha: '6:37 PM' },
-    iqamah: { fajr: '6:05 AM', zuhr: '12:25 PM', asr: 'N/A', maghrib: '5:34 PM', isha: '6:50 PM', jummah1: '12:30 PM' },
+    iqamah: { fajr: '6:05 AM', zuhr: '12:25 PM', asr: 'N/A', maghrib: '5:34 PM', isha: '6:50 PM', jummah2: '1:10 PM', jummah1: '12:30 PM', jummah3: 'N/A', jummah4: '2:30 PM', jummah10: '3:15 PM' },
   });
   const timings = Array.from({ length: 28 }, (_, i) => day(i + 1));
   const days = parseTimings({ data: { timings } }, '2027-02', parsers);
   assert.equal(Object.keys(days).length, 28);
   assert.deepEqual(days['2027-02-01'].Dhuhr, { athan: 731, iqamah: 745 });
   assert.deepEqual(days['2027-02-28'].Asr, { athan: 902 });
-  assert.deepEqual(days['2027-02-05'].Jumuah, [750]);
+  assert.deepEqual(days['2027-02-05'].Jumuah, [750, 790, 870, 915]);
   const rows = rowsFromDays(days);
   assert.deepEqual(rows[0], { date: '2027-02-01', Fajr: 345, Sunrise: 418, Dhuhr: 731, Asr: 902, Maghrib: 1044, Isha: 1117 });
   assert.equal(rows.length, 28);
