@@ -49,6 +49,16 @@ test('the TV screen shows the Iqamah and Jumuah on Masjidal, and changes ahead',
   await expect(page.locator('.news')).toContainText('Silence phones');
 });
 
+test('the TV screen counts down to each Jumuah in turn', async ({ page }) => {
+  await openAt(page, '/tv.html#jumuah=1:45+PM,12:30+PM,1:10+PM', '2027-01-08T12:10:00-08:00');
+  for (const [name, clock, wait] of [['1st', '12:30', '21:05'], ['2nd', '1:10', '40:00'], ['3rd', '1:45', '35:00']]) {
+    await expect(page.locator('.next')).toContainText(`${name} Jumuah in`);
+    await expect(row(page, 'Jumuah')).toContainText(clock);
+    await page.clock.runFor(wait);
+  }
+  await expect(page.locator('.next')).toContainText('Asr Athan in');
+});
+
 test('TV options are kept in the address, and stay out of the way', async ({ page }) => {
   await openAt(page, '/tv.html');
   await expect(page.locator('.version-bar')).toBeHidden();
@@ -70,7 +80,7 @@ for (const [name, width, height] of [['1080p', 1920, 1080], ['720p', 1280, 720],
   test(`everything fits a ${name} screen, with long names`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await openAt(page, '/tv.html#at=40.71,-74.01&method=NorthAmerica&name=Islamic+Society+of+Greater+Springfield+Community+Center&tz=America/New_York&words=Maghrib:Maghreb,Dhuhr:Zuhr,Iqamah:Jamaat'
-      + '&jumuah=12:30+PM,1:10+PM,1:45+PM&seconds=1&note=Please+silence+your+phone+and+keep+the+back+rows+clear+for+families', '2027-03-12T22:30:00-05:00');
+      + '&jumuah=12:15+PM,12:45+PM,1:15+PM,1:45+PM,2:15+PM,2:45+PM&seconds=1&note=Please+silence+your+phone+and+keep+the+back+rows+clear+for+families', '2027-03-12T22:30:00-05:00');
     await expect(page.locator('.count')).toBeVisible();
     await expect(page.locator('.news')).toContainText('Clocks go forward 1 hour');
     expect(await overflows(page)).toEqual([]);

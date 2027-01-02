@@ -36,8 +36,9 @@ export function parseTimings(payload, month, { parseDate, parseTime }) {
     }));
     const sunrise = parseTime(salah.sunrise, 'Sunrise');
     if (Number.isFinite(sunrise)) days[date].Sunrise = { athan: sunrise };
-    const jumuah = ['jummah1', 'jummah2', 'jummah3'].map(key => parseTime(iqamah[key], 'Dhuhr')).filter(Number.isFinite);
-    if (jumuah.length) days[date].Jumuah = jumuah;
+    // jummah1, jummah2 and so on, as many as the masjid has
+    const jumuah = Object.keys(iqamah).filter(key => /^jumm?u?ah\d+$/i.test(key)).map(key => parseTime(iqamah[key], 'Dhuhr')).filter(Number.isFinite);
+    if (jumuah.length) days[date].Jumuah = [...new Set(jumuah)].sort((a, b) => a - b);
   }
   if (Object.keys(days).length !== Number(monthRange(month).end.slice(8))) throw new Error(`Masjidal sent an incomplete ${month}.`);
   return days;

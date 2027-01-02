@@ -63,6 +63,7 @@ Options follow the `#`, which keeps them out of server logs; a `?` query string 
 | `daily` | Prayers whose Iqamah follows Athan every day, or `none` | `daily=Maghrib,Fajr` |
 | `round` | Round weekly Iqamah to 5, 10, 15 or 30 minutes | `round=15` |
 | `address`, `site`, `phone` | Shown on printed sheets | |
+| `jumuah` | Jumuah, one time or several, for the TV screen and printed sheets. Without it, the times on Masjidal are used | `jumuah=12:30 PM,1:10 PM` |
 | `words` | Own spelling of prayers and headings | `words=Dhuhr:Zuhr,Suhoor:Sahur` |
 | `week` | Day new times start: `Sunday`, `Monday` or `Saturday` | `week=Saturday` |
 | `season` | Seasonal time, can be repeated | `season=Isha,12-19,01-16,18:30` |

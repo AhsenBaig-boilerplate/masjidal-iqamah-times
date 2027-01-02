@@ -4,7 +4,7 @@
 const version = new URL(import.meta.url).search;
 const [
   { clockChanges, daysBetween },
-  { PRAYERS: prayers },
+  { CONTACT, PRAYERS: prayers },
   { fetchMasjidal, fromLink, loadDailyCopy, loadPublished, masjid, masjidalError, problems, rowsFromDays, scheduleFor, settingsLink, theme },
   { addDays, readTimes },
   { copyText, dateLabel, el },
@@ -32,7 +32,7 @@ document.title = `${masjid.name}: TV screen`;
 const params = new URLSearchParams(location.hash.slice(1));
 const options = {
   hijri: /^-?[0-2]$/.test(params.get('hijri')) ? Number(params.get('hijri')) : 0,
-  jumuah: (params.get('jumuah') ?? '').slice(0, 40),
+  jumuah: (params.get('jumuah') ?? masjid.jumuah ?? '').slice(0, CONTACT.jumuah),
   note: (params.get('note') ?? '').slice(0, 200),
   from: params.get('from') === 'timetable' ? 'timetable' : 'masjidal',
   seconds: params.get('seconds') === '1',
@@ -40,7 +40,7 @@ const options = {
 function address(shownTheme = /[#&?]theme=/.test(location.href) && theme) {
   const all = new URLSearchParams(fromLink ? settingsLink() : '');
   if (options.hijri) all.set('hijri', options.hijri);
-  if (options.jumuah) all.set('jumuah', options.jumuah);
+  if (options.jumuah !== (masjid.jumuah ?? '')) all.set('jumuah', options.jumuah);
   if (options.note) all.set('note', options.note);
   if (options.from === 'timetable' && masjid.key) all.set('from', options.from);
   if (options.seconds) all.set('seconds', 1);
@@ -123,15 +123,16 @@ const replace = (node, key, ...children) => { // only touch the page when someth
   node.replaceChildren(...children);
 };
 
+const nth = n => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 const LABEL = {
   athan: name => [`${word(name)} ${word('Athan')}`, 'in'],
   iqamah: name => [`${word(name)} ${word('Iqamah')}`, 'in'],
-  jumuah: () => [word('Jumuah'), 'in'],
+  jumuah: (name, { number, of }) => [`${of > 1 ? `${nth(number)} ` : ''}${word('Jumuah')}`, 'in'],
   sunrise: () => [word('Sunrise'), 'in'],
 };
 
 function drawTable(day, event, today) {
-  const key = JSON.stringify([day, event?.name, event?.kind, today]);
+  const key = JSON.stringify([day, event, today]);
   const friday = day.jumuah.length > 0;
   const row = (name, label, athan, iqamah) => el('div', { class: `row${event?.name === name ? ' current' : ''}${name === 'Sunrise' ? ' sunrise' : ''}`, role: 'row' },
     el('span', { role: 'rowheader' }, label), el('span', { role: 'cell' }, ...time(athan)), el('span', { role: 'cell', class: 'iqamah' }, ...iqamah));
@@ -140,7 +141,7 @@ function drawTable(day, event, today) {
       el('span', { role: 'columnheader' }, day.date === today ? 'Today' : day.date > today ? 'Tomorrow' : 'Tonight'),
       el('span', { role: 'columnheader' }, word('Athan')), el('span', { role: 'columnheader' }, word('Iqamah'))),
     ...prayers.flatMap(p => [
-      row(p, p === 'Dhuhr' && friday ? word('Jumuah') : word(p), day.athan[p], time(p === 'Dhuhr' && friday ? day.jumuah[0] : day.iqamah[p])),
+      row(p, p === 'Dhuhr' && friday ? word('Jumuah') : word(p), day.athan[p], time(p === 'Dhuhr' && friday ? (event?.kind === 'jumuah' ? event.minutes : day.jumuah[0]) : day.iqamah[p])),
       ...(p === 'Fajr' ? [row('Sunrise', word('Sunrise'), day.athan.Sunrise, [])] : []),
     ]));
 }
@@ -186,7 +187,7 @@ function drawMinute(now, at) {
     return;
   }
   drawTable(shown, event, at.date);
-  const [label, joint] = LABEL[event.kind](event.name);
+  const [label, joint] = LABEL[event.kind](event.name, event);
   replace(next, `${event.kind}${event.name}${event.at}${event.now}`, ...(event.now
     ? [el('p', {}, 'It is time for'), el('p', { class: 'count' }, label)]
     : [el('p', {}, `${label} ${joint}`), el('p', { class: 'count', role: 'timer' })]));
@@ -225,7 +226,7 @@ const pick = (id, choices, value) => {
   select.value = String(value);
   return select;
 };
-const jumuahInput = el('input', { id: 'tv-jumuah', maxlength: 40, placeholder: masjid.key ? 'From Masjidal' : '12:30 PM, 1:10 PM', value: options.jumuah });
+const jumuahInput = el('input', { id: 'tv-jumuah', maxlength: CONTACT.jumuah, placeholder: masjid.key ? 'From Masjidal' : '12:30 PM, 1:10 PM', value: options.jumuah });
 document.getElementById('option-fields').append(...[
   option('tv-hijri', 'Hijri date', pick('tv-hijri', [[-2, '2 days earlier'], [-1, '1 day earlier'], [0, 'As calculated'], [1, '1 day later'], [2, '2 days later']], options.hijri), i => set('hijri', Number(i.value))),
   option('tv-jumuah', word('Jumuah'), jumuahInput, i => {

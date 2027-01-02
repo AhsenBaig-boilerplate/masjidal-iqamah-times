@@ -30,9 +30,19 @@ test('a masjid can be set up by city, and its link works', async ({ page }) => {
   await page.getByRole('button', { name: 'Lahore, Punjab, Pakistan' }).click();
   await expect(page.getByLabel('Calculation method')).toHaveValue('Karachi');
   await page.getByLabel('Masjid name').fill('Masjid Noor');
+  await page.getByLabel('Jumuah (optional)').fill('1:15 PM, 2 o clock');
+  await page.getByRole('button', { name: 'Create my link' }).click();
+  await expect(page.locator('.setup-output')).toHaveCount(0); // not times
+  await page.getByLabel('Jumuah (optional)').fill('1:15 PM, 2:00 PM');
   await page.getByRole('button', { name: 'Create my link' }).click();
   await expect(page.getByText('Athan today: Fajr 5:3')).toBeVisible();
   expect(await fits(page)).toBe(true);
+  for (const link of ['TV screen', 'Print a month']) {
+    await page.getByRole('link', { name: link }).click();
+    await expect(page.locator('.news, .facts').first()).toContainText(/1:15 PM( and |  ·  )2:00 PM/);
+    await page.goBack();
+    await page.getByRole('button', { name: 'Create my link' }).click();
+  }
   await page.getByRole('link', { name: 'Open the timetable' }).click();
   await expect(page.getByRole('heading', { name: 'Masjid Noor' })).toBeVisible();
   await expect(today(page)).toContainText('Thu'); // already tomorrow in Lahore
@@ -51,7 +61,7 @@ test('an embedded timetable shows only the timetable', async ({ page }) => {
   await expect(page.locator('.version-bar, .toolbar:visible, #app h2')).toHaveCount(0);
 });
 
-for (const [sheet, hash] of [['a month', 'print=month&month=2027-03'], ['Ramadan', 'print=ramadan&start=2027-02-08&design=night']]) {
+for (const [sheet, hash] of [['a month', 'print=month&month=2027-03'], ...['banner', 'stars', 'night', 'arch', 'simple'].map(d => [`Ramadan (${d}), with six Jumuah times,`, `print=ramadan&start=2027-02-08&design=${d}&jumuah=12:15 PM,12:45 PM,1:15 PM,1:45 PM,2:15 PM,2:45 PM&jumuah2=1:15 PM,1:45 PM,2:15 PM,2:45 PM,3:15 PM`])]) {
   test(`${sheet} prints on one page`, async ({ page }) => {
     await openAt(page, `/print.html#${hash}`);
     await expect(page.locator('.sheet tbody tr').nth(28)).toBeVisible();

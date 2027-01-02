@@ -41,6 +41,7 @@ export const masjid = guest ? {
   address: link.settings.address ?? '',
   website: link.settings.site ?? '',
   phone: link.settings.phone ?? '',
+  jumuah: link.settings.jumuah ?? '',
   words: link.settings.words,
   place: link.settings.place,
   csv: link.settings.csv,

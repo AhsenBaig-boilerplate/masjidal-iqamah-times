@@ -29,6 +29,7 @@ test('Jumuah takes the place of Dhuhr Iqamah, on Fridays only', () => {
   assert.deepEqual(day('2027-01-07', { published }).jumuah, []);
   const friday = eventsOf(day('2027-01-08', { published })).filter(e => e.name === 'Dhuhr');
   assert.deepEqual(friday.map(e => [e.kind, e.minutes]), [['athan', 721], ['jumuah', 750], ['jumuah', 790]]);
+  assert.deepEqual(friday.slice(1).map(e => [e.number, e.of]), [[1, 2], [2, 2]]);
   assert.deepEqual(day('2027-01-08', { published, jumuah: [780] }).jumuah, [780]);
 });
 

@@ -7,6 +7,7 @@ Use a **major** version when saved links or settings would stop working, **minor
 ## 1.1.0 (January 1, 2027)
 
 - **TV screen:** a large clock, today's times and a countdown to the next Athan or Iqamah, for a screen in the masjid. It also shows Jumuah, new Iqamah times up to a week ahead and your own message.
+- **Any number of Jumuah times:** read from Masjidal or set once for your masjid, and used on the TV screen and printed sheets. The TV screen counts down to each one.
 - **Works without a connection:** pages opened before still open, with the last times that were read and a note of how old they are.
 
 ## 1.0.0 (January 1, 2027)

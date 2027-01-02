@@ -9,6 +9,7 @@ const [
   { ATHANS, HIGH_LATITUDE, METHODS },
   { CONTACT, DEFAULT_METHOD, PRAYERS: prayers, ROUNDINGS, WEEK_STARTS, WORDS, isTimeZone, keyProblem, readCoordinates, readFileLink, readLink, writeLink },
   { calculateTimes, loadFile, masjidalError, polarProblem },
+  { readTimes },
   { COUNTRY_METHODS, findPlaces },
   { copyText, createDailyPicker, createNotice, dateLabel, el },
   { formatTime, parseDate, parseTime },
@@ -19,6 +20,7 @@ const [
   import(`./calculate.js${version}`),
   import(`./settings.js${version}`),
   import(`./data.js${version}`),
+  import(`./printable.js${version}`),
   import(`./places.js${version}`),
   import(`./timetable-layout.js${version}`),
   import(`./timetable-utils.js${version}`),
@@ -116,6 +118,7 @@ const validate = () => {
   angles.hidden = inputs.method.value !== 'angles';
   for (const name of ['angle-fajr', 'angle-isha']) inputs[name].disabled = angles.hidden;
   inputs.at.setCustomValidity(readCoordinates(inputs.at.value) ? '' : 'Find your city above, or enter a latitude and longitude such as 51.5074, -0.1278.');
+  inputs.jumuah.setCustomValidity(!inputs.jumuah.value.trim() || readTimes(inputs.jumuah.value, 'Dhuhr', parseTime) ? '' : 'Write times like 12:30 PM, 1:10 PM.');
   inputs.csv.setCustomValidity(readFileLink(inputs.csv.value.trim()) ? '' : 'Enter a link that starts with https://.');
   inputs.key.setCustomValidity(keyProblem(inputs.key.value.trim()) ?? '');
   inputs.tz.setCustomValidity(isTimeZone(inputs.tz.value.trim()) ? '' : 'Choose a time zone from the list, such as America/Chicago.');
@@ -247,7 +250,8 @@ const form = el('form', { class: 'setup-form', onsubmit: create, oninput: valida
     el('label', { for: 'rounding' }, 'Round weekly Iqamah to', rounding),
     field('address', 'Address (optional)', start.address, { maxlength: CONTACT.address, autocomplete: 'street-address' }, 'Address, website and phone appear on printed sheets.'),
     field('site', 'Website (optional)', start.site, { maxlength: CONTACT.site }),
-    field('phone', 'Phone (optional)', start.phone, { maxlength: CONTACT.phone, type: 'tel' })),
+    field('phone', 'Phone (optional)', start.phone, { maxlength: CONTACT.phone, type: 'tel' }),
+    field('jumuah', 'Jumuah (optional)', start.jumuah, { maxlength: CONTACT.jumuah, placeholder: '12:30 PM, 1:10 PM' }, 'One time or several, with commas between. Shown on the TV screen and printed sheets. With Masjidal, leave it empty to use the times there.')),
   el('datalist', { id: 'zones' }, ...zones.map(z => el('option', { value: z }))),
   el('div', { class: 'setup-table' }, el('table', {},
     el('thead', {}, el('tr', {}, ...['Prayer', 'Minutes after Athan', 'Early', 'Late', 'Or a fixed time'].map(h => el('th', { scope: 'col' }, h)))),

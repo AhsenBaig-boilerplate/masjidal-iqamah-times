@@ -49,7 +49,7 @@ export function eventsOf({ athan, iqamah, jumuah }) {
   const events = [{ kind: 'sunrise', name: 'Sunrise', minutes: athan.Sunrise }];
   for (const prayer of PRAYERS) {
     events.push({ kind: 'athan', name: prayer, minutes: athan[prayer] });
-    if (prayer === 'Dhuhr' && jumuah.length) events.push(...jumuah.map(minutes => ({ kind: 'jumuah', name: 'Dhuhr', minutes })));
+    if (prayer === 'Dhuhr' && jumuah.length) events.push(...jumuah.map((minutes, i) => ({ kind: 'jumuah', name: 'Dhuhr', minutes, number: i + 1, of: jumuah.length })));
     else events.push({ kind: 'iqamah', name: prayer, minutes: iqamah[prayer] });
   }
   return events.filter(e => Number.isFinite(e.minutes)).sort((a, b) => a.minutes - b.minutes);
