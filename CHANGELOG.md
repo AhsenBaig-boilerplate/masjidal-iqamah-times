@@ -4,6 +4,12 @@ What people will notice, newest first. The site shows this under "What's new". E
 
 Use a **major** version when saved links or settings would stop working, **minor** for new features and **patch** for fixes.
 
+## 1.6.0 (January 2, 2027)
+
+- **Settings panel:** the settings are now behind the ⚙️ button, in five short sections, so the timetable comes first. Each prayer has one choice: one time each week, follows Athan every day, or a fixed time.
+- **TV screen:** a small ⚙️ button opens smaller, grouped options.
+- **Printing:** fewer fields at first, and the whole sheet fits a phone's screen before printing.
+
 ## 1.5.0 (January 2, 2027)
 
 - **TV screen in English and Arabic:** prayer names, the countdown and the Islamic date now show in both. Arabic can be hidden in the options.

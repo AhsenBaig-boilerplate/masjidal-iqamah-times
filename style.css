@@ -197,58 +197,6 @@ select {
   list-style: disc;
 }
 
-/* --- Seasonal times --- */
-.seasons p {
-  margin: 4px 0 8px;
-  color: var(--muted);
-}
-.seasons ul {
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-}
-.seasons li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-}
-.seasons button {
-  min-height: 36px;
-  padding: 0 14px;
-}
-.season-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
-}
-.season-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.875rem;
-}
-.season-form input:not([type="checkbox"]),
-.season-form select {
-  min-height: 36px;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--control);
-  color: var(--text);
-}
-.season-form .season-yearly {
-  flex-direction: row;
-  align-items: center;
-  min-height: 36px;
-}
-.season-reset {
-  margin-top: 12px;
-}
 .export-button {
   display: block;
   min-height: 44px;
@@ -535,34 +483,7 @@ select {
 .offset-icon {
   cursor: help;
 }
-.toggle-input {
-  position: absolute;
-  opacity: 0;
-}
-.toggle-input:focus-visible + .toggle-slider {
-  outline: 2px solid #3b82f6;
-  outline-offset: 2px;
-}
-
 @media (max-width: 700px) {
-  #app {
-    margin: 16px auto;
-    padding: 16px;
-  }
-  /* Stack each prayer's settings so nothing runs off the screen */
-  .offset-table,
-  .offset-table tbody,
-  .offset-table tr,
-  .offset-table td {
-    display: block;
-  }
-  .offset-table tr:first-child {
-    display: none;
-  }
-  .offset-table tr {
-    padding: 8px 0;
-    border-bottom: 1px solid var(--line);
-  }
   .month-pager {
     gap: 6px;
   }
@@ -571,166 +492,38 @@ select {
     padding: 0 8px;
     font-size: 0.875rem;
   }
+  .month-pager .wide {
+    display: none;
+  }
+  .month-pager #month-today:disabled {
+    display: none;
+  }
+  .month-pager :is(#month-prev, #month-next) {
+    min-width: 44px;
+    font-size: 1.25rem;
+  }
+  .timetable-section .section-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .section-actions > * {
+    justify-content: center;
+    padding: 0 6px;
+    font-size: 0.875rem;
+    text-align: center;
+  }
+  .legend {
+    gap: 6px;
+    font-size: 0.8125rem;
+  }
+  .legend button {
+    padding: 4px 8px;
+  }
   .prayer-table th,
   .prayer-table td {
     padding: 6px;
     font-size: 0.875rem;
   }
-}
-
-/* --- Threshold UI Components --- */
-.threshold-wrapper {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 12px;
-  border-radius: 6px;
-  border: 1px solid;
-  transition: opacity 0.2s, border-color 0.2s;
-}
-
-[data-theme="light"] .threshold-wrapper {
-  background: #f9fafb;
-  border-color: #e5e7eb;
-}
-
-[data-theme="dark"] .threshold-wrapper {
-  background: #374151;
-  border-color: #4b5563;
-}
-
-.threshold-wrapper.disabled {
-  opacity: 0.4;
-  pointer-events: none;
-}
-
-.threshold-group {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.threshold-label {
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-[data-theme="light"] .threshold-label {
-  color: #6b7280;
-}
-
-[data-theme="dark"] .threshold-label {
-  color: #9ca3af;
-}
-
-.threshold-stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.threshold-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 4px;
-  border: 1px solid;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  user-select: none;
-}
-
-[data-theme="light"] .threshold-btn {
-  background: #ffffff;
-  border-color: #d1d5db;
-  color: #374151;
-}
-
-[data-theme="dark"] .threshold-btn {
-  background: #1f2937;
-  border-color: #6b7280;
-  color: #e5e7eb;
-}
-
-.threshold-btn:hover {
-  transform: scale(1.05);
-}
-
-[data-theme="light"] .threshold-btn:hover {
-  background: #f3f4f6;
-  border-color: #3b82f6;
-}
-
-[data-theme="dark"] .threshold-btn:hover {
-  background: #374151;
-  border-color: #60a5fa;
-}
-
-.threshold-btn:active {
-  transform: scale(0.95);
-}
-
-.threshold-btn[data-active="true"],
-.threshold-btn.active {
-  background: #3b82f6 !important;
-  color: #ffffff !important;
-  border-color: #2563eb !important;
-}
-
-[data-theme="dark"] .threshold-btn[data-active="true"],
-[data-theme="dark"] .threshold-btn.active {
-  background: #2563eb !important;
-  color: #f9fafb !important;
-  border-color: #1d4ed8 !important;
-}
-
-.threshold-value {
-  min-width: 32px;
-  text-align: center;
-  font-size: 14px;
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 3px;
-}
-
-[data-theme="light"] .threshold-value {
-  color: #111827;
-  background: #e5e7eb;
-}
-
-[data-theme="dark"] .threshold-value {
-  color: #f9fafb;
-  background: #4b5563;
-}
-
-.threshold-separator {
-  color: #9ca3af;
-  font-size: 16px;
-  font-weight: bold;
-}
-
-[data-theme="dark"] .threshold-separator {
-  color: #6b7280;
-}
-
-.threshold-unit {
-  font-size: 11px;
-  font-weight: 500;
-}
-
-[data-theme="light"] .threshold-unit {
-  color: #9ca3af;
-}
-
-[data-theme="dark"] .threshold-unit {
-  color: #6b7280;
 }
 
 /* --- Time Input Styling --- */
@@ -786,69 +579,6 @@ input[type="number"]:focus {
   outline: none;
   border-color: #3b82f6;
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
-}
-
-/* --- Toggle Switch Components --- */
-.toggle-slider {
-  width: 36px;
-  height: 20px;
-  border-radius: 10px;
-  position: relative;
-  display: inline-block;
-  vertical-align: middle;
-  transition: background 0.2s;
-}
-
-[data-theme="light"] .toggle-slider {
-  background: #d1d5db;
-}
-
-[data-theme="dark"] .toggle-slider {
-  background: #4b5563;
-}
-
-.toggle-slider.active {
-  background: #3b82f6 !important;
-}
-
-.toggle-slider-handle {
-  position: absolute;
-  top: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
-  transition: left 0.2s;
-}
-
-[data-theme="light"] .toggle-slider-handle {
-  background: #ffffff;
-}
-
-[data-theme="dark"] .toggle-slider-handle {
-  background: #f9fafb;
-}
-
-.toggle-slider-handle.active {
-  left: 18px;
-}
-
-.toggle-slider-handle.inactive {
-  left: 2px;
-}
-
-/* --- Input Labels --- */
-.input-label {
-  font-size: 12px;
-  font-weight: 500;
-}
-
-[data-theme="light"] .input-label {
-  color: #6b7280;
-}
-
-[data-theme="dark"] .input-label {
-  color: #9ca3af;
 }
 
 /* --- Enhanced Scrollbar --- */
@@ -985,19 +715,272 @@ input[type="number"]:focus {
   color: var(--different-text);
   font-size: 0.875rem;
 }
-.sharing {
-  margin-top: 20px;
+/* --- Top of the timetable page --- */
+.top-bar {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 20px;
+  padding: 8px max(12px, calc((100% - 1280px) / 2));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
 }
-.sharing p {
-  margin: 4px 0 8px;
+.top-bar h1 {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.top-bar p {
+  margin: 0;
   color: var(--muted);
+  font-size: 0.8125rem;
+}
+.top-bar .toolbar {
+  flex: none;
+  margin: 0;
+}
+.top-bar .toolbar button {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+}
+html:not(.embed) #app-container:has(.top-bar) {
+  padding-top: 0;
+}
+#app-container:has(.top-bar) #app {
+  max-width: 1280px;
+  margin: 0;
+  padding: 0 8px;
+  background: none;
+  box-shadow: none;
+}
+.clock-card summary {
+  padding: 6px 0;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+/* --- Settings panel --- */
+#settings {
+  width: min(480px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9375rem;
+  box-shadow: -4px 0 24px rgb(0 0 0 / 0.25);
+}
+#settings[open] {
+  display: flex;
+  flex-direction: column;
+}
+#settings::backdrop {
+  background: rgb(15 23 42 / 0.35);
+}
+html:has(#settings[open]) {
+  overflow: hidden;
+}
+.settings-head,
+.settings-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+}
+.settings-head {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.settings-head h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.settings-foot {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+}
+.settings-foot span {
+  flex: 1;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.settings-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#settings :is(button, select, input:not([type="checkbox"])) {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--control);
+  color: var(--text);
+  font-size: 0.9375rem;
+}
+#settings input[type="file"] {
+  width: 100%;
+  padding: 6px 10px;
+}
+#settings button.primary {
+  padding: 0 20px;
+  border-color: #166534;
+  background: #166534;
+  color: #ffffff;
+  font-weight: 600;
+}
+#settings button.icon-button {
+  width: 44px;
+  min-height: 44px;
+  border-color: transparent;
+}
+#settings details {
+  border-bottom: 1px solid var(--line);
+}
+#settings summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+}
+#settings summary::-webkit-details-marker {
+  display: none;
+}
+#settings summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+#settings details[open] > summary::after {
+  rotate: 225deg;
+}
+#settings summary small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.settings-content {
+  display: grid;
+  gap: 14px;
+  padding: 4px 16px 20px;
+}
+.settings-content > div:not([class]) {
+  display: grid;
+  gap: 14px;
+}
+#settings .hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.setting {
+  display: grid;
+  gap: 4px;
+}
+.prayer-setting {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: center;
+  gap: 8px 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.prayer-setting > :nth-child(n + 3) {
+  grid-column: 2;
+}
+.prayer-setting [hidden] {
+  display: none;
+}
+.after-athan {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#settings .after-athan button {
+  width: 40px;
+  padding: 0;
+  font-size: 1.125rem;
+}
+#settings .prayer-setting input[type="number"] {
+  width: 56px;
+  padding: 0 4px;
+  text-align: center;
+}
+.limits {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+#settings .limits input[type="number"] {
+  width: 44px;
+  min-height: 32px;
+  font-size: 0.875rem;
+}
+#settings .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+#settings .check input {
+  width: 20px;
+  height: 20px;
+}
+.season-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.season-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.season-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+.season-form label:not(.check) {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+#settings .season-form :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  min-width: 0;
 }
 
 /* --- Embedded in another site: the timetable only --- */
 .embed body {
   background: var(--surface);
 }
-.embed .toolbar,
+.embed .top-bar,
 .embed .widgets {
   display: none;
 }

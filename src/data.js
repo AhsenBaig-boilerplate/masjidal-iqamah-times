@@ -86,6 +86,13 @@ export function updateSettings(values) {
   else save(values);
 }
 
+/** Whether this device has settings of its own, and forgetting them. */
+export const isCustomized = () => !fromLink && Object.values(SAVED).some(key => store.get(key) !== null);
+export function forgetSettings() {
+  Object.values(SAVED).forEach(key => store.remove(key));
+  location.reload();
+}
+
 /** Keep a link's settings for our own masjid on this device, then drop them from the address. */
 export function saveLinkOnDevice() {
   const { weekStart, offsets, thresholds, overrides, seasons, daily, round } = settings;

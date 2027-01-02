@@ -5,15 +5,16 @@ const [
   { clockChanges, dateInZone, daysBetween },
   { methodLabel },
   { checkPublished, publishedState },
-  { parseCSV, parseTime, formatTime },
+  { parseCSV, formatTime },
   { dayOfWeek, iqamahChanges, weekStartOf },
   { changeMessage, nextChange },
   { PRAYERS: prayers, ROUNDINGS },
   {
     UPLOAD_KEY, UPLOAD_META_KEY, dailyOffsets, fetchMasjidal, fromLink, getSettings, isUploadActive, loadDailyCopy, loadPublished, loadUpload,
-    masjid, masjidalError, problems, rowsFromDays, saveLinkOnDevice, scheduleFor, seasonalRules, settingsLink, store, today: masjidToday, updateSettings, view: pageView,
+    forgetSettings, isCustomized, masjid, masjidalError, problems, rowsFromDays, saveLinkOnDevice, scheduleFor, seasonalRules, settingsLink, store, today: masjidToday, updateSettings, view: pageView,
   },
-  { ALL_MONTHS, copyText, createCSVUpload, createDailyPicker, createFinder, createLegend, createMonthPager, createNotice, createOffsetControls, createRoundingSelector, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, el, findMarks, monthKey, renderChangeCard, renderClockCard, renderTimetable, showFound },
+  { ALL_MONTHS, copyText, createFinder, createLegend, createMonthPager, createNotice, dateLabel, downloadFile, el, findMarks, monthKey, renderChangeCard, renderClockCard, renderTimetable, showFound },
+  { createSettingsPanel },
 ] = await Promise.all([
   import(`./dst.js${version}`),
   import(`./calculate.js${version}`),
@@ -24,6 +25,7 @@ const [
   import(`./settings.js${version}`),
   import(`./data.js${version}`),
   import(`./timetable-layout.js${version}`),
+  import(`./settings-panel.js${version}`),
   import(`./theme.js${version}`),
   import(`./version.js${version}`),
 ]);
@@ -52,19 +54,6 @@ const DEBUG_KEY = 'debugMode';
 window.debugEnabled = store.get(DEBUG_KEY) === 'true';
 window.debugLog = (...args) => { if (window.debugEnabled) console.log(...args); };
 
-const debugToggleBtn = document.getElementById('debug-toggle');
-function updateDebugButton() {
-  debugToggleBtn.textContent = window.debugEnabled ? '🐛 Debug: ON' : '🐛 Debug: OFF';
-  debugToggleBtn.style.backgroundColor = window.debugEnabled ? '#10b981' : '';
-  debugToggleBtn.style.color = window.debugEnabled ? '#fff' : '';
-}
-updateDebugButton();
-debugToggleBtn.addEventListener('click', () => {
-  window.debugEnabled = !window.debugEnabled;
-  store.set(DEBUG_KEY, window.debugEnabled);
-  updateDebugButton();
-  console.log(`Debug mode ${window.debugEnabled ? 'ENABLED' : 'DISABLED'}`);
-});
 
 // --- Config/state ---
 const columnOrders = {
@@ -217,7 +206,7 @@ function exportButton(entries, today) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'export-button';
-  button.textContent = 'Download Iqamah changes';
+  button.textContent = '⬇️ Download Iqamah changes';
   button.title = 'CSV of the dates on which Iqamah changes, from today to the last month shown';
   button.disabled = !changes.length;
   button.addEventListener('click', () => {
@@ -318,9 +307,9 @@ function renderSection(schedule, today, focusId, jump = false) {
     ...(masjidal ? [compareToggle()] : []),
     el('div', { class: 'section-actions' },
       exportButton(entries, today),
-      el('a', { class: 'button-link', href: printLink('month', selectedMonth) }, 'Print this month'),
-      el('a', { class: 'button-link', href: printLink('ramadan') }, 'Ramadan schedule'),
-      el('a', { class: 'button-link', href: `./tv.html${fromLink ? `#${settingsLink()}` : ''}` }, 'TV screen')),
+      el('a', { class: 'button-link', href: printLink('month', selectedMonth) }, '🖨️ Print this month'),
+      el('a', { class: 'button-link', href: printLink('ramadan') }, '🌙 Ramadan schedule'),
+      el('a', { class: 'button-link', href: `./tv.html${fromLink ? `#${settingsLink()}` : ''}` }, '📺 TV screen')),
     ...masjidalNotices(schedule.map(e => e.row), today),
     ...(legend ? [legend] : []),
     ...(finding ? [createFinder(days, finding.date, (date, id) => find(date && { ...finding, date }, id))] : []),
@@ -349,34 +338,32 @@ function cutOffNotice(rows) {
     ? [createNotice('info', `Masjidal shares times up to ${dateLabel(last)}. Iqamah from ${dateLabel(start)} may change once the rest of that week is available.`)] : [];
 }
 
-function renderControls(app, source, today) {
-  const { weekStart, offsets, thresholds, overrides, seasons, daily, round } = getSettings();
-  const change = values => { updateSettings(values); render(); };
-  const heading = el('h2', {}, masjid.guest ? masjid.name : 'Athan & Iqamah Timings Adjuster');
-  app.replaceChildren(heading, ...sourceNotices(source, today), ...(masjid.guest && masjid.key && source.rows.length ? cutOffNotice(source.rows) : []));
-  if (masjid.place) app.append(el('p', { class: 'source-note' }, `Athan is calculated for ${masjid.place.latitude}, ${masjid.place.longitude} by ${methodLabel(masjid.place)}.`));
-  if (!masjid.guest) createCSVUpload(app, handleUpload);
-  createWeekStartSelector(app, weekStart, value => change({ weekStart: value }));
-  app.append(createRoundingSelector(ROUNDINGS, round, value => change({ round: value })));
-  createOffsetControls(app, prayers, offsets, overrides, thresholds,
-    (prayer, value) => change({ offsets: { ...offsets, [prayer]: value } }),
-    (prayer, value) => change({ overrides: { ...overrides, [prayer]: value } }),
-    (prayer, neg, pos) => change({ thresholds: { ...thresholds, [prayer]: { neg, pos } } }),
-    { parseTime, formatTime, dailyPrayers: daily });
-  app.append(createDailyPicker(prayers, daily, value => change({ daily: value })));
-  createSeasonalRules(app, prayers, seasonalRules(),
-    rules => change({ seasons: rules }),
-    seasons && !masjid.guest ? () => change({ seasons: null }) : null,
-    { parseTime, formatTime });
-  const address = () => `${location.origin}${location.pathname}#${settingsLink()}`;
-  app.append(el('section', { class: 'sharing' },
-    el('b', {}, 'Share these settings'),
-    el('p', {}, 'The link opens this page with the settings above, on any device.'),
-    el('div', { class: 'card-actions' },
-      el('button', { type: 'button', id: 'copy-settings', onclick: e => copyText(e.currentTarget, address()) }, 'Copy settings link'),
-      el('a', { class: 'button-link', href: masjid.guest ? `./setup.html#${settingsLink()}` : './setup.html' },
-        masjid.guest ? 'Edit setup or embed' : 'Use this for another masjid'))));
+function renderNotices(source, today) {
+  const parts = embedded ? sourceNotices(source, today) : [
+    ...sourceNotices(source, today),
+    ...(masjid.guest && masjid.key && source.rows.length ? cutOffNotice(source.rows) : []),
+    ...(masjid.place ? [el('p', { class: 'source-note' }, `Athan is calculated for ${masjid.place.latitude}, ${masjid.place.longitude} by ${methodLabel(masjid.place)}.`)] : []),
+  ];
+  document.getElementById('app').replaceChildren(...parts);
 }
+
+// --- Settings ---
+const settingsPanel = embedded ? null : createSettingsPanel({
+  prayers, words: masjid.words, roundings: ROUNDINGS, getSettings, seasonalRules,
+  seasonsChanged: () => Boolean(getSettings().seasons) && !masjid.guest,
+  onChange: values => { updateSettings(values); renderInPlace(); },
+  onUpload: masjid.guest ? null : handleUpload,
+  onCopy: button => copyText(button, `${location.origin}${location.pathname}#${settingsLink()}`),
+  setupLink: () => (masjid.guest ? `./setup.html#${settingsLink()}` : './setup.html'),
+  setupText: masjid.guest ? 'Edit setup or embed' : 'Use this for another masjid',
+  isCustom: isCustomized,
+  onReset: fromLink ? null : () => { if (window.confirm('Go back to the masjid’s own settings on this device?')) forgetSettings(); },
+  debug: { on: () => window.debugEnabled, set: on => { window.debugEnabled = on; store.set(DEBUG_KEY, on); } },
+});
+const openSettings = document.getElementById('open-settings');
+openSettings.addEventListener('click', () => settingsPanel?.open());
+openSettings.disabled = false; // not before it does something
+document.getElementById('page-title').textContent = masjid.name;
 
 let shownDay = null;
 function render() {
@@ -385,9 +372,7 @@ function render() {
   if (shownDay && shownDay !== today && selectedMonth === monthKey(shownDay)) selectedMonth = null;
   shownDay = today;
   const source = usingUpload() ? upload : published;
-  const app = document.getElementById('app');
-  if (embedded) app.replaceChildren(...sourceNotices(source, today));
-  else renderControls(app, source, today);
+  renderNotices(source, today);
 
   currentSchedule = source.rows.length ? scheduleFor(source.rows) : [];
   renderClock(source.rows, today);
@@ -415,11 +400,9 @@ function renderInPlace() {
 // --- Staying current while the page is left open, as on a screen in the masjid ---
 const REFRESH_EVERY = 15 * 60 * 1000;
 let refreshedAt = Date.now();
-// Rendering replaces the settings, so wait until nobody is typing in them
-const typing = () => document.activeElement?.matches('#app input:not([type="checkbox"]), #app select');
 
 async function stayCurrent() {
-  if (document.visibilityState === 'hidden' || typing()) return;
+  if (document.visibilityState === 'hidden') return;
   const newDay = masjidToday() !== shownDay;
   if (newDay) renderInPlace(); // at once, without waiting for the network
   if (!newDay && Date.now() - refreshedAt < REFRESH_EVERY) return;
@@ -429,8 +412,7 @@ async function stayCurrent() {
     if (copy && (!masjidal || copy.fetchedAt > masjidal.fetchedAt)) masjidal = copy;
     const changed = latest.rows.length && !latest.keptFrom
       && (published.keptFrom || JSON.stringify(latest.rows) !== JSON.stringify(published.rows));
-    if (changed && typing()) refreshedAt = 0; // started typing meanwhile: try again soon
-    else if (changed) {
+    if (changed) {
       published = latest;
       renderInPlace();
     }

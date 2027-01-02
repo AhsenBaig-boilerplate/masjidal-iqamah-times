@@ -340,13 +340,22 @@ function fitTitle() {
   }
 }
 
+// On a narrow screen, show the whole sheet smaller. Printing is not affected.
+function fitSheet() {
+  const box = document.getElementById('sheet');
+  box.style.removeProperty('--zoom'); // measure at full size
+  fitTitle();
+  const width = box.firstElementChild.offsetWidth;
+  if (width > box.clientWidth) box.style.setProperty('--zoom', (box.clientWidth / width).toFixed(4));
+}
+
 function draw(focusId) {
   const ramadan = choice.sheet === 'ramadan';
   const { sheet, lines } = ramadan ? ramadanSheet() : monthSheet();
   const dates = lines.map(l => l.date);
   document.getElementById('sheet').replaceChildren(sheet);
-  fitTitle();
-  document.fonts?.ready.then(fitTitle);
+  fitSheet();
+  document.fonts?.ready.then(fitSheet);
   document.title = `${choice.name} ${titleText()}`;
   const months = [...new Set([...schedule.map(e => monthKey(e.row.date)), choice.month])].sort();
   const clock = clockIn(dates);
@@ -358,27 +367,28 @@ function draw(focusId) {
       field('First day', text('print-start', choice.start, { type: 'date', required: true }), v => { if (parseDate(v)) choice.start = v; }),
       field('Days', pick('print-days', [['30', '30'], ['29', '29']], String(choice.days)), v => { choice.days = Number(v); }),
       field('Design', pick('print-design', DESIGNS, choice.design), v => { choice.design = v; }),
-      field('Times', pick('print-times', TIMES, choice.times), v => { choice.times = v; }),
-      field('Suhoor ends, minutes before Fajr', text('print-suhoor', String(choice.suhoor), { type: 'number', min: 0, max: 60, step: 1 }), v => { choice.suhoor = Math.max(0, Math.min(60, Math.round(Number(v)) || 0)); }),
     ] : [field('Month', pick('print-month', months.map(m => [m, monthLabel(m)]), choice.month), v => { choice.month = v; })]),
-    textField('jumuah', clock ? 'Jumuah before clocks change' : 'Jumuah', fromMasjidal),
-    clock ? textField('jumuah2', 'Jumuah after clocks change', sameTime) : null,
-    ...(ramadan ? [
-      textField('isha', clock ? 'Isha before clocks change' : 'Isha Iqamah', { placeholder: sourceOf() === 'masjidal' ? 'From Masjidal' : 'From this timetable' }),
-      clock ? textField('isha2', 'Isha after clocks change', sameTime) : null,
-      textField('taraweeh', 'Taraweeh', { placeholder: 'Right after Isha' }),
-      textField('eid', 'Eid prayer', { placeholder: '8:00 AM, Takbiraat at 7:30 AM' }),
-    ] : []),
-    textField('note', 'Note', { placeholder: 'Iftar program, announcements…' }),
     field('Ink', pick('print-ink', INKS, choice.ink), v => { choice.ink = v; }),
     masjid.key ? field('Iqamah from', pick('print-from', SOURCES, sourceOf()), v => { choice.from = v; }) : null,
-    group('print-details', 'Masjid details, title and footer',
+    group('print-more', ramadan ? '🕌 Jumuah, Isha, Taraweeh, Eid and note' : '🕌 Jumuah and note',
+      textField('jumuah', clock ? 'Jumuah before clocks change' : 'Jumuah', fromMasjidal),
+      clock ? textField('jumuah2', 'Jumuah after clocks change', sameTime) : null,
+      ...(ramadan ? [
+        textField('isha', clock ? 'Isha before clocks change' : 'Isha Iqamah', { placeholder: sourceOf() === 'masjidal' ? 'From Masjidal' : 'From this timetable' }),
+        clock ? textField('isha2', 'Isha after clocks change', sameTime) : null,
+        textField('taraweeh', 'Taraweeh', { placeholder: 'Right after Isha' }),
+        textField('eid', 'Eid prayer', { placeholder: '8:00 AM, Takbiraat at 7:30 AM' }),
+        field('Times shown', pick('print-times', TIMES, choice.times), v => { choice.times = v; }),
+        field('Suhoor ends, minutes before Fajr', text('print-suhoor', String(choice.suhoor), { type: 'number', min: 0, max: 60, step: 1 }), v => { choice.suhoor = Math.max(0, Math.min(60, Math.round(Number(v)) || 0)); }),
+      ] : []),
+      textField('note', 'Note', { placeholder: 'Iftar program, announcements…' })),
+    group('print-details', '📝 Masjid details, title and footer',
       textField('name', 'Masjid name', { required: true }),
       textField('address', 'Address'), textField('site', 'Website'), textField('phone', 'Phone'),
       textField('title', 'Title', { auto: autoTitle() }),
       ramadan ? textField('arabic', 'Arabic greeting', { dir: 'rtl', lang: 'ar' }) : null,
       textField('footer', 'Line at the bottom', { auto: (ramadan ? autoFooter(lines, jumuah(dates)) : shaded(lines)) ?? '' })),
-    group('print-words', 'Your spelling of prayers and headings',
+    group('print-words', '🔤 Your spelling of prayers and headings',
       ...WORDS.map(w => field(w, text(`print-word-${w.replace(' ', '-')}`, choice.words[w] ?? '', { maxlength: 20, placeholder: w }), v => {
         const { [w]: _, ...others } = choice.words;
         choice.words = { ...others, ...readWords(`${w}:${v.replace(/[,:]/g, ' ')}`) };
@@ -389,13 +399,19 @@ function draw(focusId) {
     el('form', { onsubmit: e => e.preventDefault() }, ...fields),
     ...notices(lines),
     el('div', { class: 'actions' },
-      el('button', { type: 'button', class: 'primary', onclick: () => window.print() }, 'Print or save as PDF'),
+      el('button', { type: 'button', class: 'primary', onclick: () => window.print() }, '🖨️ Print or save as PDF'),
       el('button', { type: 'button', onclick: e => { saveChoice(); copyText(e.currentTarget, location.href); } }, 'Copy link to this sheet'),
       el('button', { type: 'button', onclick: () => { location.hash = pageResetLink(); } }, 'Undo my changes')));
   if (focusId) document.getElementById(focusId)?.focus();
 }
 
 window.addEventListener('hashchange', () => location.reload());
+let boxWidth = innerWidth;
+window.addEventListener('resize', () => {
+  if (boxWidth === innerWidth) return; // a phone's address bar coming or going
+  boxWidth = innerWidth;
+  fitSheet();
+});
 draw();
 if (masjid.key) try {
   masjidal = await fetchMasjidal(masjidal);

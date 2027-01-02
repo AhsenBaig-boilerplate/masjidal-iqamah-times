@@ -45,8 +45,9 @@ button, input, select { font: inherit; }
 }
 #controls button, .toolbar button { cursor: pointer; }
 #controls .primary { border-color: #166534; background: #166534; color: #fff; font-weight: 600; }
-#controls details { flex: 1 1 100%; }
-#controls summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
+#controls details { flex: 1 1 100%; border-top: 1px solid var(--control-line); }
+#controls details + details { margin-top: -12px; }
+#controls summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 600; }
 #controls .fields { display: flex; flex-wrap: wrap; gap: 12px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 :focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
@@ -74,6 +75,10 @@ button, input, select { font: inherit; }
 .update-bar .notice { box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); }
 @media print {
   .version-bar, .version-notes, .pinned-bar, .update-bar { display: none !important; }
+}
+
+@media screen {
+  .sheet { zoom: var(--zoom, 1); }
 }
 
 /* --- Sheets: measured in mm and pt, so the page on screen is what comes out of the printer --- */
