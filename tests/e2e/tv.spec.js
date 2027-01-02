@@ -26,8 +26,11 @@ test('the TV screen counts down, goes through Athan and Iqamah, and on to tomorr
   await openAt(page, '/tv.html', '2027-01-06T17:50:00-08:00');
   await expect(page.locator('.clock')).toHaveText('5:50PM');
   await expect(page.locator('.dates')).toContainText('Wednesday, January 6');
-  await expect(page.locator('.dates')).toContainText('1448');
+  await expect(page.locator('.dates')).toContainText('Rajab 28, 1448 AH');
+  await expect(page.locator('.dates .arabic')).toHaveText('الأربعاء ٢٨ رجب ١٤٤٨ هـ');
   await expect(page.locator('.next')).toContainText('Isha Athan in');
+  await expect(page.locator('.next')).toContainText('أذان العشاء بعد');
+  await expect(row(page, 'Maghrib')).toContainText('المغرب');
   await expect(row(page, 'Isha')).toHaveClass(/current/);
   await expect(page.locator('.count')).toHaveText('23:00');
   await page.clock.runFor('23:10');
@@ -44,6 +47,7 @@ test('the TV screen shows the Iqamah and Jumuah on Masjidal, and changes ahead',
   await openAt(page, '/tv.html', '2027-01-08T08:00:00-08:00');
   await expect(row(page, 'Asr')).toContainText('2:52'); // 2:41 + 11; ours is 2:50
   await expect(row(page, 'Jumuah')).toContainText('12:30');
+  await expect(row(page, 'Jumuah')).toContainText('الجمعة');
   await expect(page.locator('.news')).toContainText('12:30 PM · 1:10 PM');
   await openAt(page, '/tv.html?ours#from=timetable&note=Silence+phones&hijri=-1', '2027-01-08T08:00:00-08:00');
   await expect(row(page, 'Asr')).toContainText('2:50');
@@ -75,6 +79,10 @@ test('TV options are kept in the address, and stay out of the way', async ({ pag
   await page.getByLabel('Jumuah').fill('1:30 PM');
   await page.getByLabel('Message').fill('Welcome');
   await page.keyboard.press('Tab');
+  await page.locator('#tv-arabic').selectOption('0');
+  await expect(page.locator('#screen .arabic')).toHaveCount(0);
+  await expect(page).toHaveURL(/arabic=0/);
+  await page.locator('#tv-arabic').selectOption('1');
   await page.getByLabel('Hijri date').selectOption('1');
   await expect(page).toHaveURL(/hijri=1&jumuah=1%3A30\+PM&note=Welcome/);
   await page.keyboard.press('Escape');

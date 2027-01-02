@@ -4,6 +4,11 @@ What people will notice, newest first. The site shows this under "What's new". E
 
 Use a **major** version when saved links or settings would stop working, **minor** for new features and **patch** for fixes.
 
+## 1.5.0 (January 2, 2027)
+
+- **TV screen in English and Arabic:** prayer names, the countdown and the Islamic date now show in both. Arabic can be hidden in the options.
+- **Islamic date:** some browsers wrote it wrongly, such as "July 24, 1448 BC" for Rajab 24, 1448 AH; that is fixed.
+
 ## 1.4.0 (January 2, 2027)
 
 - **Find days in the timetable:** each color and icon above the table now shows its number of days. Press one to highlight those days and step through them.

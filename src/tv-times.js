@@ -1,6 +1,6 @@
 // What the TV screen shows: a day's times, what comes next, and changes to announce. No DOM access.
 const version = new URL(import.meta.url).search;
-const { addDays } = await import(`./printable.js${version}`);
+const { addDays, hijriDate } = await import(`./printable.js${version}`);
 
 const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 const MINUTE = 60 * 1000;
@@ -92,11 +92,43 @@ export function countdown(ms) {
   return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
 }
 
-/** The Hijri date, "Rajab 23, 1448", moved by days where the month began on another day than in the calendar. */
-export const hijriLabel = (date, days = 0) => new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' })
-  .format(new Date(`${addDays(date, days)}T00:00:00Z`)).replace(/ AH$/, '');
+// The names are kept here because some browsers work out the Hijri date but write it with other names, "July 24, 1448 BC"
+const HIJRI_MONTHS = [
+  ['Muharram', 'محرم'], ['Safar', 'صفر'], ['Rabiʻ I', 'ربيع الأول'], ['Rabiʻ II', 'ربيع الآخر'], ['Jumada I', 'جمادى الأولى'], ['Jumada II', 'جمادى الآخرة'],
+  ['Rajab', 'رجب'], ['Shaʻban', 'شعبان'], ['Ramadan', 'رمضان'], ['Shawwal', 'شوال'], ['Dhuʻl-Qiʻdah', 'ذو القعدة'], ['Dhuʻl-Hijjah', 'ذو الحجة'],
+];
+const ARABIC_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const arabicDigits = number => String(number).replace(/\d/g, d => String.fromCharCode(0x660 + Number(d)));
 
-const isRamadan = (date, days) => hijriLabel(date, days).startsWith('Ramadan');
+/**
+ * The Hijri date: { english: "Rajab 24, 1448 AH", arabic: "السبت ٢٤ رجب ١٤٤٨ هـ" }, moved by days where the month
+ * began on another day than in the calendar. Null on a device that does not know the Hijri calendar.
+ */
+export function hijriLabels(date, days = 0) {
+  const { year, month, day } = hijriDate(addDays(date, days));
+  if (!HIJRI_MONTHS[month - 1] || !(year > 1300 && year < 1600)) return null;
+  const [english, arabic] = HIJRI_MONTHS[month - 1];
+  return {
+    english: `${english} ${day}, ${year} AH`,
+    arabic: `${ARABIC_DAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]} ${arabicDigits(day)} ${arabic} ${arabicDigits(year)} هـ`,
+  };
+}
+
+/** What the screen says in Arabic. */
+export const ARABIC = {
+  Fajr: 'الفجر', Sunrise: 'الشروق', Dhuhr: 'الظهر', Jumuah: 'الجمعة', Asr: 'العصر', Maghrib: 'المغرب', Isha: 'العشاء', Athan: 'الأذان', Iqamah: 'الإقامة',
+};
+const ORDINALS = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة'];
+
+/** An event from nextEvent in Arabic: "Athan of Dhuhr", "the second Jumuah". */
+export function arabicEvent({ kind, name, number, of }) {
+  if (kind === 'athan') return `أذان ${ARABIC[name]}`;
+  if (kind === 'iqamah') return `إقامة ${ARABIC[name]}`;
+  if (kind === 'jumuah') return [ARABIC.Jumuah, of > 1 && ORDINALS[number - 1]].filter(Boolean).join(' ');
+  return ARABIC.Sunrise;
+}
+
+const isRamadan = (date, days) => hijriDate(addDays(date, days)).month === 9;
 
 /**
  * Whether it is night for the screen: from some minutes after Isha Iqamah to some minutes before the next
