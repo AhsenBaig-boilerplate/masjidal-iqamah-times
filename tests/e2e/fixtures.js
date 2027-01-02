@@ -34,3 +34,6 @@ export async function openAt(page, path, time = '2027-01-06T14:00:00-08:00') {
   await page.clock.install({ time: new Date(time) });
   await page.goto(path);
 }
+
+/** The timetable is behind its tab; the page opens on Today. */
+export const openTimetable = page => page.getByRole('tab', { name: 'Timetable' }).click();

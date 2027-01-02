@@ -100,7 +100,7 @@ function seasonSettings({ prayers, seasonalRules, seasonsChanged, onChange }, re
 
 /**
  * The panel, closed: { open }. options: prayers, words, roundings, getSettings, seasonalRules, seasonsChanged,
- * onChange(values), onUpload(text, name) or null, link(), onCopy(button), setupLink() and its label setupText,
+ * onChange(values), onUpload(text, name) or null,
  * isCustom() and onReset or null, debug: { on(), set(on) }.
  */
 export function createSettingsPanel(options) {
@@ -148,11 +148,6 @@ export function createSettingsPanel(options) {
       section('timetable', '📅 Week and timetable', () => `New times start on ${getSettings().weekStart}`,
         row('Week starts on', pick('week-start', WEEK_STARTS.map(d => [d, d]), weekStart, value => change({ weekStart: value }))),
         onUpload ? row('Use your own timetable (CSV)', file, el('p', { class: 'hint' }, 'It is shown on this device only.')) : null),
-      section('share', '🔗 Share', () => 'A link with these settings, or your own masjid',
-        el('p', { class: 'hint' }, 'The link opens this page with these settings, on any device.'),
-        el('div', { class: 'card-actions' },
-          el('button', { type: 'button', id: 'copy-settings', onclick: e => options.onCopy(e.currentTarget) }, 'Copy settings link'),
-          el('a', { class: 'button-link', id: 'setup-link', href: options.setupLink(), onclick: e => { e.currentTarget.href = options.setupLink(); } }, options.setupText))),
       section('advanced', '🛠️ Advanced', () => 'For finding problems',
         el('label', { class: 'check', for: log.id }, log, 'Write details to the browser’s console')));
     refresh();

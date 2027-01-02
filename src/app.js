@@ -13,7 +13,7 @@ const [
     UPLOAD_KEY, UPLOAD_META_KEY, dailyOffsets, fetchMasjidal, fromLink, getSettings, isUploadActive, loadDailyCopy, loadPublished, loadUpload,
     forgetSettings, isCustomized, masjid, masjidalError, problems, rowsFromDays, saveLinkOnDevice, scheduleFor, seasonalRules, settingsLink, store, today: masjidToday, updateSettings, view: pageView,
   },
-  { ALL_MONTHS, copyText, createFinder, createLegend, createMonthPager, createNotice, dateLabel, downloadFile, el, findMarks, monthKey, renderChangeCard, renderClockCard, renderTimetable, showFound },
+  { ALL_MONTHS, copyText, createFinder, createLegend, createMonthPager, createNotice, dateLabel, downloadFile, el, findMarks, monthKey, monthLabel, renderChangeCard, renderClockCard, renderTimetable, showFound },
   { createSettingsPanel },
 ] = await Promise.all([
   import(`./dst.js${version}`),
@@ -162,8 +162,11 @@ function describeRange({ prayer, from, to }) {
 }
 
 function masjidalNotices(rows, today) {
+  const { early, mismatch } = comparing() ? checkPublished(masjidal.days, rows, today) : { early: [] };
+  const tab = document.getElementById('tab-timetable');
+  tab.classList.toggle('attention', early.length > 0);
+  tab.title = early.length ? 'An Iqamah on Masjidal is before Athan' : '';
   if (!comparing()) return [];
-  const { early, mismatch } = checkPublished(masjidal.days, rows, today);
   const fetched = dateInZone(new Date(masjidal.fetchedAt), masjid.timeZone);
   const notices = [];
   if (early.length) {
@@ -206,7 +209,7 @@ function exportButton(entries, today) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'export-button';
-  button.textContent = '⬇️ Download Iqamah changes';
+  button.textContent = 'Download the file';
   button.title = 'CSV of the dates on which Iqamah changes, from today to the last month shown';
   button.disabled = !changes.length;
   button.addEventListener('click', () => {
@@ -228,9 +231,7 @@ function renderClock(rows, today) {
 
 // --- Rendering ---
 const VIEW_KEY = 'monthView';
-const section = document.createElement('section');
-section.className = 'timetable-section';
-document.getElementById('app-container').append(section);
+const section = document.getElementById('panel-timetable');
 
 // The mark being looked for in the table, and the day it is on
 let finding = null;
@@ -255,6 +256,31 @@ function renderChange() {
     }),
     differs: prayers.filter(p => !(p in daily) && Number.isFinite(theirs?.[p]?.iqamah) && theirs[p].iqamah !== change.times[p]),
   });
+}
+
+/** Bring today into view inside the table, without moving the page. Nothing can be measured while it is hidden. */
+function showToday() {
+  const table = section.querySelector('.table-container');
+  const row = table?.querySelector('.today-row');
+  if (row) table.scrollTop = row.offsetTop - table.querySelector('thead').offsetHeight - row.offsetHeight * 2;
+}
+
+/** The Print & share tab. entries are the days shown in the timetable. */
+function renderShare(entries, today) {
+  if (embedded) return;
+  const card = (title, text, action) => el('section', { class: 'share-card' }, el('h2', {}, title), el('p', {}, text), action);
+  const link = (href, text, id) => el('a', { class: 'button-link', href, id }, text);
+  const month = selectedMonth ?? monthKey(today);
+  document.getElementById('panel-share').replaceChildren(
+    card('🖨️ Print a month', 'One page, to hang up or hand out. You can pick the month there.', link(printLink('month', month), `Print ${monthLabel(month)}`)),
+    card('🌙 Ramadan schedule', 'Suhoor, Iftar and prayer times in five designs, in color or black and white.', link(printLink('ramadan'), 'Open the Ramadan schedule')),
+    card('📺 TV screen', 'Today’s times and a countdown, for a screen in the masjid.', link(`./tv.html${fromLink ? `#${settingsLink()}` : ''}`, 'Open the TV screen')),
+    ...(entries.length ? [card('⬇️ Iqamah changes', `A CSV file for Masjidal with each date Iqamah changes, from today to the end of ${monthLabel(monthKey(entries.at(-1).row.date))}.`, exportButton(entries, today))] : []),
+    card('🔗 Your settings', 'A link that opens this page with your settings, on any device.',
+      el('button', { type: 'button', id: 'copy-settings', onclick: e => copyText(e.currentTarget, `${location.origin}${location.pathname}#${settingsLink()}`) }, 'Copy settings link')),
+    masjid.guest
+      ? card('🕌 Setup and embed', 'Change this masjid’s details, or put the timetable on its website.', link(`./setup.html#${settingsLink()}`, 'Edit setup or embed'))
+      : card('🕌 Another masjid', 'Make the same timetable, prints and TV screen for a masjid of your choice.', link('./setup.html', 'Set up another masjid')));
 }
 
 function renderSection(schedule, today, focusId, jump = false) {
@@ -305,23 +331,14 @@ function renderSection(schedule, today, focusId, jump = false) {
   section.replaceChildren(...(embedded ? [pager, table] : [
     pager,
     ...(masjidal ? [compareToggle()] : []),
-    el('div', { class: 'section-actions' },
-      exportButton(entries, today),
-      el('a', { class: 'button-link', href: printLink('month', selectedMonth) }, '🖨️ Print this month'),
-      el('a', { class: 'button-link', href: printLink('ramadan') }, '🌙 Ramadan schedule'),
-      el('a', { class: 'button-link', href: `./tv.html${fromLink ? `#${settingsLink()}` : ''}` }, '📺 TV screen')),
     ...masjidalNotices(schedule.map(e => e.row), today),
     ...(legend ? [legend] : []),
     ...(finding ? [createFinder(days, finding.date, (date, id) => find(date && { ...finding, date }, id))] : []),
     table,
   ]));
 
-  // Bring today into view inside the table without moving the page
-  const todayRow = table.querySelector('.today-row');
-  if (todayRow) {
-    const headHeight = table.querySelector('thead').offsetHeight;
-    table.scrollTop = todayRow.offsetTop - headHeight - todayRow.offsetHeight * 2;
-  }
+  renderShare(entries, today);
+  showToday();
   if (finding) showFound(table, finding.mark, days, finding.date, jump);
   if (focusId) {
     const target = document.getElementById(focusId);
@@ -353,9 +370,6 @@ const settingsPanel = embedded ? null : createSettingsPanel({
   seasonsChanged: () => Boolean(getSettings().seasons) && !masjid.guest,
   onChange: values => { updateSettings(values); renderInPlace(); },
   onUpload: masjid.guest ? null : handleUpload,
-  onCopy: button => copyText(button, `${location.origin}${location.pathname}#${settingsLink()}`),
-  setupLink: () => (masjid.guest ? `./setup.html#${settingsLink()}` : './setup.html'),
-  setupText: masjid.guest ? 'Edit setup or embed' : 'Use this for another masjid',
   isCustom: isCustomized,
   onReset: fromLink ? null : () => { if (window.confirm('Go back to the masjid’s own settings on this device?')) forgetSettings(); },
   debug: { on: () => window.debugEnabled, set: on => { window.debugEnabled = on; store.set(DEBUG_KEY, on); } },
@@ -364,6 +378,38 @@ const openSettings = document.getElementById('open-settings');
 openSettings.addEventListener('click', () => settingsPanel?.open());
 openSettings.disabled = false; // not before it does something
 document.getElementById('page-title').textContent = masjid.name;
+
+// --- Tabs ---
+const TAB_KEY = 'pageTab';
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function showTab(tab) {
+  for (const t of tabs) {
+    const selected = t === tab;
+    t.setAttribute('aria-selected', String(selected));
+    t.tabIndex = selected ? 0 : -1;
+    t.disabled = false; // not before it does something
+    document.getElementById(t.getAttribute('aria-controls')).hidden = !selected;
+  }
+  if (tab.id === 'tab-timetable') showToday();
+}
+for (const [i, tab] of tabs.entries()) {
+  tab.addEventListener('click', () => {
+    store.set(TAB_KEY, tab.id);
+    showTab(tab);
+    window.scrollTo(0, 0);
+  });
+  tab.addEventListener('keydown', e => {
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    const to = tabs.at(next % tabs.length);
+    to.focus();
+    to.click();
+  });
+}
+// The tab used last. Without Masjidal's cards there is little to show for today, so start with the timetable.
+const firstTab = embedded ? 'tab-timetable' : store.get(TAB_KEY) ?? (masjid.widget && masjid.key ? 'tab-today' : 'tab-timetable');
+showTab(tabs.find(t => t.id === firstTab) ?? tabs[0]);
 
 let shownDay = null;
 function render() {
@@ -378,6 +424,7 @@ function render() {
   renderClock(source.rows, today);
   renderChange();
   if (!source.rows.length) {
+    renderShare([], today);
     const loading = masjid.guest && masjid.key && !masjidalProblem;
     section.replaceChildren(...(loading ? [createNotice('info', 'Loading times from Masjidal…')]
       : masjid.guest ? [] : [createNotice('warning', 'No timings loaded. Please upload a CSV file.')]));

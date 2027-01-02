@@ -197,13 +197,6 @@ select {
   list-style: disc;
 }
 
-.export-button {
-  display: block;
-  min-height: 44px;
-  margin: 0 auto 12px;
-  padding: 0 14px;
-}
-
 /* --- Month pager --- */
 .timetable-section {
   width: 100%;
@@ -314,7 +307,7 @@ select {
 .prayer-table thead {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 3;
 }
 .prayer-table thead th {
   background: var(--subhead);
@@ -328,6 +321,11 @@ select {
   background: var(--sunrise);
   color: var(--sunrise-text);
 }
+.prayer-table thead th[colspan] span {
+  position: sticky;
+  right: 10px;
+  left: calc(var(--date-width, 0px) + 10px);
+}
 .prayer-table .block-end {
   border-right: 3px solid var(--line-strong);
 }
@@ -338,6 +336,10 @@ select {
   font-weight: 700;
 }
 .prayer-table tbody tr.month-row th {
+  position: sticky;
+  z-index: 2;
+  top: var(--head-height, 0);
+  border-bottom: 2px solid var(--line-strong);
   background: var(--subhead);
   text-align: left;
 }
@@ -502,16 +504,6 @@ select {
     min-width: 44px;
     font-size: 1.25rem;
   }
-  .timetable-section .section-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  .section-actions > * {
-    justify-content: center;
-    padding: 0 6px;
-    font-size: 0.875rem;
-    text-align: center;
-  }
   .legend {
     gap: 6px;
     font-size: 0.8125rem;
@@ -619,18 +611,10 @@ input[type="number"]:focus {
 }
 
 /* --- Cards, links that look like buttons, sharing --- */
-.section-actions,
 .card-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-.section-actions {
-  justify-content: center;
-  padding: 0 8px 12px;
-}
-.section-actions .export-button {
-  margin: 0;
 }
 .card-actions button,
 .button-link {
@@ -759,6 +743,82 @@ html:not(.embed) #app-container:has(.top-bar) {
   padding: 0 8px;
   background: none;
   box-shadow: none;
+}
+.top-bar .tabs {
+  display: flex;
+  gap: 4px;
+}
+.tabs button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 4px 4px 0 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+.tabs button:disabled {
+  opacity: 1;
+}
+.tabs button[aria-selected="true"] {
+  border-bottom-color: var(--iqamah-text);
+  color: var(--text);
+  font-weight: 700;
+}
+.tabs .attention::after {
+  content: " ⚠️";
+}
+[role="tabpanel"][hidden] {
+  display: none;
+}
+@media (max-width: 860px) {
+  .top-bar {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding-bottom: 0;
+  }
+  .top-bar .tabs {
+    order: 1;
+    width: 100%;
+  }
+  .tabs button {
+    flex: 1 1 auto;
+    padding: 0 6px;
+    font-size: 0.875rem;
+  }
+}
+.share-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 1080px;
+  padding: 0 12px;
+}
+.share-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.1);
+}
+.share-card h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+.share-card p {
+  flex: 1;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.share-card button {
+  min-height: 44px;
+  padding: 0 14px;
 }
 .clock-card summary {
   padding: 6px 0;

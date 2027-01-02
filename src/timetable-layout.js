@@ -102,7 +102,7 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 		el('th', { rowspan: 2, scope: 'col' }, 'Day'));
 	const subRow = el('tr');
 	for (const prayer of prayers) {
-		topRow.append(el('th', { colspan: columnsFor[prayer].length, scope: 'colgroup', class: 'block-end' }, words[prayer] ?? prayer));
+		topRow.append(el('th', { colspan: columnsFor[prayer].length, scope: 'colgroup', class: 'block-end' }, el('span', {}, words[prayer] ?? prayer)));
 		if (prayer === 'Fajr') topRow.append(el('th', { rowspan: 2, scope: 'col', class: 'sunrise-head block-end' }, words.Sunrise ?? 'Sunrise'));
 		columnsFor[prayer].forEach((column, i, all) => {
 			subRow.append(el('th', { scope: 'col', class: i === all.length - 1 ? 'block-end' : null }, column === 'Raw' ? 'Raw Time' : words[column] ?? column));
@@ -194,8 +194,15 @@ export function renderTimetable(entries, { prayers, columnOrder, today, publishe
 		body.append(tr);
 	});
 
-	return el('div', { class: 'table-container', tabindex: 0, role: 'region', 'aria-label': 'Athan and Iqamah timetable' },
-		el('table', { class: 'prayer-table' }, el('thead', {}, topRow, subRow), body));
+	const head = el('thead', {}, topRow, subRow);
+	const container = el('div', { class: 'table-container', tabindex: 0, role: 'region', 'aria-label': 'Athan and Iqamah timetable' },
+		el('table', { class: 'prayer-table' }, head, body));
+	// The month stays in view below the heading, and prayer names beside the date, so the styles need their sizes
+	new ResizeObserver(() => {
+		container.style.setProperty('--head-height', `${head.offsetHeight}px`);
+		container.style.setProperty('--date-width', `${topRow.firstElementChild.offsetWidth}px`);
+	}).observe(head);
+	return container;
 }
 
 export const clockTitle = change => `Daylight saving time ${change.minutes > 0 ? 'starts' : 'ends'}`;

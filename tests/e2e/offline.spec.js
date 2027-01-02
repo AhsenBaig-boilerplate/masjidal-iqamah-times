@@ -20,6 +20,7 @@ test('pages opened once open again without a connection', async ({ page, context
   await expect(page.locator('.row').nth(3)).toBeVisible();
   await expect(page.locator('.news')).toContainText('Hello');
   await page.goto('/?later=1#round=10');
+  await page.getByRole('tab', { name: 'Timetable' }).click();
   await expect(page.locator('.today-row').first()).toBeVisible();
   await expect(page.getByText('The timetable could not be read just now')).toBeVisible();
   await page.goto('/tv.html#at=51.5,-0.13&name=Location&tz=Europe/London'); // needs the calculation library
