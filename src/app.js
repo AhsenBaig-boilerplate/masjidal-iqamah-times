@@ -3,6 +3,7 @@
 const version = new URL(import.meta.url).search;
 const [
   { clockChanges, dateInZone, daysBetween },
+  { methodLabel },
   { checkPublished, publishedState },
   { parseCSV, parseTime, formatTime },
   { dayOfWeek, iqamahChanges, weekStartOf },
@@ -15,6 +16,7 @@ const [
   { ALL_MONTHS, copyText, createCSVUpload, createDailyPicker, createMasjidalLegend, createMonthPager, createNotice, createOffsetControls, createOffsetLegend, createRoundingSelector, createSeasonalRules, createWeekStartSelector, dateLabel, downloadFile, el, monthKey, renderChangeCard, renderClockCard, renderTimetable },
 ] = await Promise.all([
   import(`./dst.js${version}`),
+  import(`./calculate.js${version}`),
   import(`./published.js${version}`),
   import(`./timetable-utils.js${version}`),
   import(`./timetable-calc.js${version}`),
@@ -322,7 +324,7 @@ function renderSection(schedule, today, focusId) {
 function cutOffNotice(rows) {
   const last = rows[rows.length - 1].date;
   const start = weekStartOf(last, getSettings().weekStart);
-  return masjid.guest && daysBetween(start, last) < 6
+  return daysBetween(start, last) < 6
     ? [createNotice('info', `Masjidal shares times up to ${dateLabel(last)}. Iqamah from ${dateLabel(start)} may change once the rest of that week is available.`)] : [];
 }
 
@@ -330,7 +332,8 @@ function renderControls(app, source, today) {
   const { weekStart, offsets, thresholds, overrides, seasons, daily, round } = getSettings();
   const change = values => { updateSettings(values); render(); };
   const heading = el('h2', {}, masjid.guest ? masjid.name : 'Athan & Iqamah Timings Adjuster');
-  app.replaceChildren(heading, ...sourceNotices(source, today), ...(masjid.guest && source.rows.length ? cutOffNotice(source.rows) : []));
+  app.replaceChildren(heading, ...sourceNotices(source, today), ...(masjid.guest && masjid.key && source.rows.length ? cutOffNotice(source.rows) : []));
+  if (masjid.place) app.append(el('p', { class: 'source-note' }, `Athan is calculated for ${masjid.place.latitude}, ${masjid.place.longitude} by ${methodLabel(masjid.place)}.`));
   if (!masjid.guest) createCSVUpload(app, handleUpload);
   createWeekStartSelector(app, weekStart, value => change({ weekStart: value }));
   app.append(createRoundingSelector(ROUNDINGS, round, value => change({ round: value })));

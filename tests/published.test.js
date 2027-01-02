@@ -29,6 +29,14 @@ test('clock changes come from the time zone database', () => {
   assert.equal(dateInZone(new Date('2027-01-01T05:00:00Z'), LA), '2026-12-31');
 });
 
+test('a clock change on the first date asked for is found, east of Europe too', () => {
+  for (const [zone, date, minutes] of [['Australia/Sydney', '2027-04-04', -60], ['Pacific/Auckland', '2027-09-26', 60], ['Europe/London', '2027-03-28', 60], ['America/Los_Angeles', '2027-03-14', 60]]) {
+    assert.deepEqual(clockChanges(date, zone, 1), [{ date, minutes }], zone);
+    const nextDay = new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
+    assert.notEqual(clockChanges(nextDay, zone, 1)[0].date, date, `${zone}, the day after`);
+  }
+});
+
 test('a Masjidal month is read in full, with AM and PM worked out', () => {
   const days = parseMonthlyPage(page('2027-01'), '2027-01', parseTime);
   assert.equal(Object.keys(days).length, 31);

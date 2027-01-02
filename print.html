@@ -13,7 +13,7 @@
     (function () {
       var version = 'dev';
       if (version === 'dev') version += Date.now(); // running locally: never cache
-      ['data', 'dst', 'live', 'masjid-config', 'print', 'print-art', 'printable', 'settings', 'theme', 'timetable-calc', 'timetable-layout', 'timetable-utils'].forEach(function (name) {
+      ['calculate', 'data', 'dst', 'live', 'masjid-config', 'print', 'print-art', 'printable', 'settings', 'theme', 'timetable-calc', 'timetable-layout', 'timetable-utils'].forEach(function (name) {
         var link = document.createElement('link');
         link.rel = 'modulepreload';
         link.href = './src/' + name + '.js?v=' + version;

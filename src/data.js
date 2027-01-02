@@ -2,6 +2,7 @@
 const version = new URL(import.meta.url).search;
 const [
   { DAILY_PRAYERS, DEFAULT_OFFSETS, MASJID, MASJIDAL_KEY, ROUND_TO, SEASONAL_RULES, TIMEZONE, WIDGET_ID },
+  { calculatedRows, withoutSun },
   { dateInZone },
   { addMonths, fetchLive, rowsFromDays },
   { PRAYERS, ROUNDINGS, readLink, writeLink },
@@ -9,6 +10,7 @@ const [
   { parseCSV, parseDate, parseTime },
 ] = await Promise.all([
   import(`./masjid-config.js${version}`),
+  import(`./calculate.js${version}`),
   import(`./dst.js${version}`),
   import(`./live.js${version}`),
   import(`./settings.js${version}`),
@@ -32,7 +34,7 @@ export const { view, theme, problems } = link;
 export const fromLink = Boolean(link.settings);
 const guest = Boolean(link.settings?.guest);
 
-/** The masjid on show: ours, or the one whose Masjidal key is in the address. */
+/** The masjid on show: ours, or the one in the address, with its Athan times from Masjidal, a place or a file. */
 export const masjid = guest ? {
   guest,
   name: link.settings.name,
@@ -40,6 +42,8 @@ export const masjid = guest ? {
   website: link.settings.site ?? '',
   phone: link.settings.phone ?? '',
   words: link.settings.words,
+  place: link.settings.place,
+  csv: link.settings.csv,
   key: link.settings.key,
   widget: link.settings.widget,
   timeZone: link.settings.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -111,8 +115,51 @@ function fingerprint(text) {
   return `${text.length}-${hash >>> 0}`;
 }
 
+const MAX_FILE = 5_000_000;
+/** Read a timetable from another site, or throw with the reason. */
+export async function loadFile(url) {
+  let text;
+  try {
+    const res = await fetch(url, { cache: 'no-cache', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`the server answered ${res.status}.`);
+    text = await res.text();
+  } catch (e) {
+    if (e.name === 'TimeoutError') throw new Error('its server took too long to answer.');
+    // Blocked by the other site, or not reachable: browsers do not say which
+    if (e instanceof TypeError) throw new Error('its server cannot be reached or does not let other sites read it. Link straight to the file, on a host that allows this, such as GitHub.');
+    throw e;
+  }
+  if (text.length > MAX_FILE) throw new Error('the file is too large.');
+  if (/^\s*</.test(text)) throw new Error('the link opens a web page, not a CSV file.');
+  return parseCSV(text);
+}
+
+/** Every day of this year and the next, and of the year last month was in. */
+export function calculateTimes(place, timeZone) {
+  const now = dateInZone(new Date(), timeZone);
+  return calculatedRows(place, timeZone, `${addMonths(now.slice(0, 7), -1).slice(0, 4)}-01-01`, `${Number(now.slice(0, 4)) + 1}-12-31`);
+}
+/** What to tell people about a place near the poles, or null. */
+export function polarProblem(rows) {
+  const dates = withoutSun(rows);
+  return dates.length ? `The sun does not rise or set every day here, so some Athan times cannot be calculated on ${dates.length} days. Use your own timetable file instead.` : null;
+}
+
+async function loadGuest() {
+  const none = { rows: [], warnings: [], key: null };
+  try {
+    if (masjid.csv) return { ...await loadFile(masjid.csv), key: null };
+    if (!masjid.place) return none;
+    const rows = await calculateTimes(masjid.place, masjid.timeZone);
+    return { ...none, rows, error: polarProblem(rows) ?? undefined };
+  } catch (e) {
+    console.error(e);
+    return { ...none, error: `The timetable could not be loaded: ${e.message}` };
+  }
+}
+
 export async function loadPublished() {
-  if (guest) return { rows: [], warnings: [], key: null };
+  if (guest) return loadGuest();
   try {
     // no-cache still uses the cached copy, but only after checking that it is current
     const res = await fetch('./salah_timings.csv', { cache: 'no-cache' });
