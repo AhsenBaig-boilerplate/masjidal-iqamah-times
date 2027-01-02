@@ -35,12 +35,18 @@
         <h1 id="page-title">Masjid Visalia</h1>
         <p>Athan &amp; Iqamah times</p>
       </div>
+      <div class="tabs" role="tablist" aria-label="Parts of this page">
+        <button type="button" role="tab" id="tab-today" aria-controls="panel-today" aria-selected="true" disabled>🕌 Today</button>
+        <button type="button" role="tab" id="tab-timetable" aria-controls="panel-timetable" aria-selected="false" tabindex="-1" disabled>📅 Timetable</button>
+        <button type="button" role="tab" id="tab-share" aria-controls="panel-share" aria-selected="false" tabindex="-1" disabled>🖨️ Print &amp; share</button>
+      </div>
       <div class="toolbar">
         <button type="button" id="theme-toggle">🌗 System</button>
         <button type="button" id="open-settings" aria-haspopup="dialog" disabled>⚙️ Settings</button>
       </div>
     </header>
-    <div class="widgets">
+    <div id="app"></div>
+    <div class="widgets" role="tabpanel" id="panel-today" aria-labelledby="tab-today">
       <div id="prayer-widget"></div>
       <div class="side-column">
         <div id="announcement-widget"></div>
@@ -48,7 +54,8 @@
         <div id="clock-change"></div>
       </div>
     </div>
-    <div id="app"></div>
+    <section class="timetable-section" role="tabpanel" id="panel-timetable" aria-labelledby="tab-timetable" hidden></section>
+    <section class="share-panel" role="tabpanel" id="panel-share" aria-labelledby="tab-share" hidden></section>
   </div>
   <script>
     const script = document.createElement('script');

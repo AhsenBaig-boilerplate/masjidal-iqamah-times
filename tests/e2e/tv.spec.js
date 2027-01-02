@@ -157,6 +157,23 @@ for (const [name, width, height] of [['1080p', 1920, 1080], ['720p', 1280, 720],
   });
 }
 
+test('the Sunrise row is readable and inside its frame while it is next', async ({ page }) => {
+  for (const [width, height] of [[1920, 1080], [600, 900], [1080, 1920]]) {
+    await page.setViewportSize({ width, height });
+    await openAt(page, `/tv.html?${width}#theme=dark`, '2027-01-06T06:40:00-08:00');
+    const current = page.locator('.row.current');
+    await expect(current).toContainText('Sunrise');
+    await expect(current).toHaveCSS('color', 'rgb(255, 255, 255)');
+    const room = await current.evaluate(row => {
+      const text = document.createRange();
+      text.selectNodeContents(row.querySelector('.arabic'));
+      const [r, t] = [row.getBoundingClientRect(), text.getBoundingClientRect()];
+      return Math.min(t.top - r.top, r.bottom - t.bottom);
+    });
+    expect(room).toBeGreaterThan(2);
+  }
+});
+
 test('the TV screen warns about a wrong clock and about old times', async ({ page }) => {
   await masjidal(page, 11);
   await page.route('**/version.json*', route => route.fulfill({ headers: { date: 'Wed, 06 Jan 2027 22:00:00 GMT' }, json: { build: 'x' } }));

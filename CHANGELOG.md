@@ -4,6 +4,16 @@ What people will notice, newest first. The site shows this under "What's new". E
 
 Use a **major** version when saved links or settings would stop working, **minor** for new features and **patch** for fixes.
 
+## 1.7.0 (January 2, 2027)
+
+- **Tabs:** the main page is now in three parts: Today, Timetable, and Print & share. It opens on the one you used last, and Timetable shows ⚠️ when Masjidal has an Iqamah before Athan.
+- **Scrolling the timetable:** the month stays in view under the heading, and each prayer's name stays in view while its columns are on screen.
+- **Ramadan schedule:** the same time for several days is written once, Isha Athan has its own column, and a set Isha is also named at the top. The foot says when Suhoor ends and where to check the start of Ramadan and Eid.
+
+## 1.6.1 (January 2, 2027)
+
+- **TV screen:** the Sunrise row is easier to read while it is next, and its Arabic name no longer touches the frame.
+
 ## 1.6.0 (January 2, 2027)
 
 - **Settings panel:** the settings are now behind the ⚙️ button, in five short sections, so the timetable comes first. Each prayer has one choice: one time each week, follows Athan every day, or a fixed time.

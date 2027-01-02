@@ -1,10 +1,13 @@
-import { CSV, GUEST, KEY, expect, openAt, test } from './fixtures.js';
+import { CSV, GUEST, KEY, expect, openAt, openTimetable, test } from './fixtures.js';
 
 const today = page => page.locator('.today-row').first();
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 test('our timetable opens on today and fits the screen', async ({ page }) => {
   await openAt(page, '/');
+  await expect(page.locator('#next-change')).toBeVisible();
+  await openTimetable(page);
+  await expect(today(page)).toBeInViewport();
   await expect(today(page)).toContainText('6');
   await expect(today(page)).toContainText('Wed');
   await expect(page.locator('#next-change')).toContainText('January 10, 2027');
@@ -17,6 +20,8 @@ test('the key counts days, and steps through them in the table', async ({ page }
   await page.route('**/masjidal_iqamah.json', route => route.fulfill({ json: { fetchedAt: '2027-01-06T12:00:00Z', days: {
     '2027-01-04': day(1000), '2027-01-20': day(1000), '2027-01-21': day(1000), '2027-02-10': day(800) } } }));
   await openAt(page, '/');
+  await expect(page.locator('#tab-timetable')).toHaveClass(/attention/);
+  await openTimetable(page);
   const differs = page.getByRole('button', { name: /^Differs from our Iqamah 3 days/ });
   await expect(page.getByRole('button', { name: 'Before Athan 1 day' })).toBeEnabled();
   await differs.click();
@@ -50,8 +55,52 @@ test('settings are kept, and go into the shared link', async ({ page }) => {
   await expect(page.getByLabel('Round weekly Iqamah to')).toHaveValue('15');
 });
 
+test('tabs work by keyboard, and the last one is opened again', async ({ page }) => {
+  await openAt(page, '/');
+  await expect(page.locator('#panel-timetable')).toBeHidden();
+  await expect(page.getByRole('tab', { name: 'Today' })).toBeEnabled();
+  await page.getByRole('tab', { name: 'Today' }).focus();
+  await page.keyboard.press('ArrowLeft'); // round to the last
+  await expect(page.getByRole('tab', { name: 'Print & share' })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Print January 2027' })).toBeVisible();
+  await expect(page.locator('#panel-today')).toBeHidden();
+  expect(await fits(page)).toBe(true);
+  await page.keyboard.press('ArrowLeft');
+  await expect(today(page)).toBeInViewport();
+  await page.reload();
+  await expect(today(page)).toBeInViewport();
+});
+
+test('the month and the prayer stay in view while the table is scrolled', async ({ page }) => {
+  await openAt(page, '/');
+  await openTimetable(page);
+  const table = page.locator('.table-container');
+  const scrollTo = (day, month) => table.evaluate((t, date) => { t.scrollTop = t.querySelector(`[data-date="${date}"]`).offsetTop - 150; }, `2027-${month}-${day}`);
+  const shown = () => table.evaluate(t => { // what is really on top, just below the heading
+    const box = t.querySelector('thead').getBoundingClientRect();
+    return document.elementFromPoint(t.getBoundingClientRect().left + 30, box.bottom + 12).textContent;
+  });
+  await scrollTo('20', '01');
+  expect(await shown()).toBe('January 2027');
+  await scrollTo('15', '02');
+  expect(await shown()).toBe('February 2027');
+  await page.evaluate(() => scrollTo(0, 1e6));
+  expect(await page.evaluate(() => document.querySelector('.prayer-table thead').getBoundingClientRect().top - document.querySelector('.top-bar').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+  const names = await table.evaluate(t => {
+    const all = [...t.querySelectorAll('thead th[colspan]')];
+    const left = t.getBoundingClientRect().left + all[0].parentElement.firstElementChild.offsetWidth;
+    return all.map(th => {
+      t.scrollLeft = th.offsetLeft + 20; // into the middle of this prayer's columns
+      const span = th.firstElementChild.getBoundingClientRect();
+      return span.left >= left && span.right <= t.getBoundingClientRect().right + 1;
+    });
+  });
+  expect(names).not.toContain(false);
+});
+
 test('the settings panel changes the timetable at once, and can undo it all', async ({ page }) => {
   await openAt(page, '/');
+  await openTimetable(page);
   const weekOf = prayer => page.locator('tr.week-start', { has: page.locator('.date-cell', { hasText: /^3$/ }) }).first().locator('.iqamah-cell').nth(['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].indexOf(prayer));
   await expect(weekOf('Fajr')).toHaveText('6:15 AM');
   await page.locator('#open-settings').click();
@@ -127,6 +176,20 @@ for (const [sheet, hash] of [['a month', 'print=month&month=2027-03'], ...['bann
   });
 }
 
+test('the Ramadan schedule groups equal times, says Isha once, and keeps Fridays whole', async ({ page }) => {
+  await openAt(page, '/print.html#print=ramadan&start=2027-02-08&isha-time=7:30+PM');
+  const rows = page.locator('.sheet tbody tr');
+  await expect(page.locator('.facts')).toContainText('7:30 PM every night');
+  await expect(rows.first().locator('.merged')).toHaveAttribute('rowspan', '30');
+  const dhuhr = rows.first().locator('.grouped');
+  await expect(dhuhr).toHaveText('12:11 PM');
+  await expect(dhuhr).toHaveAttribute('rowspan', '4'); // Monday to Thursday
+  const columns = await page.locator('.sheet thead th').count();
+  for (const friday of await page.locator('.sheet tr.friday').all()) await expect(friday.locator('> *')).toHaveCount(columns - 1); // all but the merged Isha
+  await openAt(page, '/print.html?again#print=ramadan&start=2027-02-08&times=iqamah&from=timetable');
+  await expect(page.locator('.sheet tbody .iqamah.grouped').first()).toBeVisible();
+});
+
 test('every page follows dark mode', async ({ page }) => {
   for (const path of ['/#theme=dark', '/setup.html#theme=dark', '/print.html#theme=dark']) {
     await openAt(page, path);
@@ -137,6 +200,7 @@ test('every page follows dark mode', async ({ page }) => {
 
 test('a page left open moves to the next day at midnight, and on to the next month', async ({ page }) => {
   await openAt(page, '/', '2027-01-31T23:58:00-08:00');
+  await openTimetable(page);
   await expect(today(page)).toContainText('Sun');
   await expect(page.locator('#month-select')).toHaveValue('2027-01');
   await page.clock.runFor('03:00');
@@ -148,8 +212,10 @@ test('a page left open picks up a changed timetable, and keeps what someone is t
   let csv = CSV;
   await page.route('**/salah_timings.csv', route => route.fulfill({ contentType: 'text/csv', body: csv }));
   await openAt(page, '/');
+  await openTimetable(page);
   await expect(today(page)).toBeVisible();
   const before = await today(page).innerText();
+  await page.getByRole('tab', { name: 'Today' }).click();
   await page.locator('.change-message').fill('My own words');
   csv = CSV.split('\n').map(line => (/^(2027-01-06|0?1\/0?6\/(20)?27)/.test(line) ? line.replace(/\d{1,2}:\d{2}/, '5:01') : line)).join('\n');
   expect(csv).not.toBe(CSV);
