@@ -115,9 +115,42 @@ function fingerprint(text) {
   return `${text.length}-${hash >>> 0}`;
 }
 
+// The last copy of each file that was read, for when there is no connection
+const KEPT = 'times';
+async function keep(url, text) {
+  try {
+    const cache = await caches.open(KEPT);
+    await cache.put(url, new Response(text, { headers: { 'x-read-at': new Date().toISOString() } }));
+  } catch { /* not available here: the page then needs a connection */ }
+}
+/** { text, readAt }, or null. */
+async function kept(url) {
+  try {
+    const copy = await caches.match(url, { cacheName: KEPT });
+    return copy ? { text: await copy.text(), readAt: copy.headers.get('x-read-at') } : null;
+  } catch { return null; }
+}
+/** read(), which returns { text, ...result }. If it fails, the same from the copy kept earlier, with keptFrom. */
+async function readOrKept(url, read, parse) {
+  try {
+    const text = await read();
+    const result = parse(text);
+    await keep(url, text);
+    return result;
+  } catch (e) {
+    const copy = await kept(url);
+    if (!copy) throw e;
+    console.warn('Using the copy kept earlier.', e);
+    return { ...parse(copy.text), keptFrom: copy.readAt };
+  }
+}
+
 const MAX_FILE = 5_000_000;
 /** Read a timetable from another site, or throw with the reason. */
 export async function loadFile(url) {
+  return parseFile(await fetchFile(url));
+}
+async function fetchFile(url) {
   let text;
   try {
     const res = await fetch(url, { cache: 'no-cache', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) });
@@ -129,6 +162,9 @@ export async function loadFile(url) {
     if (e instanceof TypeError) throw new Error('its server cannot be reached or does not let other sites read it. Link straight to the file, on a host that allows this, such as GitHub.');
     throw e;
   }
+  return text;
+}
+function parseFile(text) {
   if (text.length > MAX_FILE) throw new Error('the file is too large.');
   if (/^\s*</.test(text)) throw new Error('the link opens a web page, not a CSV file.');
   return parseCSV(text);
@@ -148,7 +184,8 @@ export function polarProblem(rows) {
 async function loadGuest() {
   const none = { rows: [], warnings: [], key: null };
   try {
-    if (masjid.csv) return { ...await loadFile(masjid.csv), key: null };
+    if (masjid.csv) return { ...await readOrKept(masjid.csv, () => fetchFile(masjid.csv), parseFile), key: null };
+    if (masjid.key) return { ...none, rows: rowsFromDays(savedMasjidal()?.days ?? {}) };
     if (!masjid.place) return none;
     const rows = await calculateTimes(masjid.place, masjid.timeZone);
     return { ...none, rows, error: polarProblem(rows) ?? undefined };
@@ -162,10 +199,12 @@ export async function loadPublished() {
   if (guest) return loadGuest();
   try {
     // no-cache still uses the cached copy, but only after checking that it is current
-    const res = await fetch('./salah_timings.csv', { cache: 'no-cache' });
-    if (!res.ok) throw new Error(`the server answered ${res.status}.`);
-    const text = await res.text();
-    return { ...parseCSV(text), key: fingerprint(text) };
+    const url = new URL('./salah_timings.csv', location.href).href;
+    return await readOrKept(url, async () => {
+      const res = await fetch(url, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`the server answered ${res.status}.`);
+      return res.text();
+    }, text => ({ ...parseCSV(text), key: fingerprint(text) }));
   } catch (e) {
     console.error(e);
     return { rows: [], warnings: [], key: null, error: `The published timetable could not be loaded: ${e.message}` };
@@ -192,14 +231,23 @@ export const isUploadActive = (upload, published) => Boolean(upload?.rows.length
 // --- Masjidal ---
 // Daily copy of the times published on Masjidal (see deploy.yml), shown straight away and then brought
 // up to date by fetchMasjidal. The file only exists on the deployed site.
+// The last live answer is kept on this device as well, and the newer of the two is used; another masjid
+// only has that one.
 export async function loadDailyCopy() {
-  if (guest) return null;
+  const saved = savedMasjidal();
+  if (guest) return saved;
   try {
     const res = await fetch('./masjidal_iqamah.json', { cache: 'no-cache' });
-    if (!res.ok) return null;
+    if (!res.ok) return saved;
     const file = await res.json();
-    return file?.fetchedAt && file.days ? file : null;
-  } catch { return null; }
+    return file?.fetchedAt && file.days && !(saved?.fetchedAt > file.fetchedAt) ? file : saved;
+  } catch { return saved; }
+}
+
+const MASJIDAL_SAVED = 'masjidalTimes';
+function savedMasjidal() {
+  const saved = masjid.key ? readJSON(MASJIDAL_SAVED, null) : null;
+  return saved?.key === masjid.key && saved?.fetchedAt && saved.days ? { fetchedAt: saved.fetchedAt, days: saved.days } : null;
 }
 
 /** This month and the next from Masjidal itself, so a page refresh always shows the latest. */
@@ -211,7 +259,11 @@ export async function fetchMasjidal(saved) {
     read([month, addMonths(month, 1)]),
     guest ? read([addMonths(month, -1)]).catch(() => ({})) : {},
   ]);
-  return { fetchedAt: new Date().toISOString(), live: true, days: { ...saved?.days, ...earlier, ...days } };
+  const first = `${addMonths(month, -1)}-01`; // nothing older is needed, and it must not pile up
+  const all = Object.fromEntries(Object.entries({ ...saved?.days, ...earlier, ...days }).filter(([date]) => date >= first));
+  const fetchedAt = new Date().toISOString();
+  store.set(MASJIDAL_SAVED, JSON.stringify({ key: masjid.key, fetchedAt, days: all }));
+  return { fetchedAt, live: true, days: all };
 }
 
 /** Why Masjidal could not be read, for the person setting up a key. */

@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { countdown, dayTimes, eventsOf, hijriLabel, instantOf, iqamahChange, nextEvent, timeInZone } from '../src/tv-times.js';
+
+const LA = 'America/Los_Angeles';
+const athan = { Fajr: 352, Sunrise: 429, Dhuhr: 721, Asr: 876, Maghrib: 894, Isha: 970 };
+const entry = (iqamah = {}) => ({ row: athan, prayers: Object.fromEntries(Object.entries({ Fajr: 370, Dhuhr: 735, Asr: 890, Maghrib: 904, Isha: 990, ...iqamah }).map(([p, m]) => [p, { iqamah: m }])) });
+const day = (date, more = {}) => dayTimes(date, { entry: entry(), ...more });
+
+test('a clock time becomes the right moment, across clock changes and time zones', () => {
+  assert.equal(new Date(instantOf('2027-01-06', 352, LA)).toISOString(), '2027-01-06T13:52:00.000Z');
+  assert.equal(instantOf('2027-03-14', 360, LA) - instantOf('2027-03-13', 360, LA), 23 * 3600000);
+  assert.equal(instantOf('2027-11-07', 360, LA) - instantOf('2027-11-06', 360, LA), 25 * 3600000);
+  for (const zone of [LA, 'Asia/Karachi', 'Pacific/Auckland', 'Asia/Kathmandu', 'Europe/London']) {
+    const t = timeInZone(instantOf('2027-06-30', 1455, zone), zone); // 12:15 AM the next day
+    assert.deepEqual([t.date, t.hour, t.minute], ['2027-07-01', 0, 15], zone);
+  }
+});
+
+test('Iqamah comes from Masjidal when usable, otherwise from the timetable', () => {
+  const published = { Fajr: { athan: 352, iqamah: 375 }, Dhuhr: { athan: 721 }, Asr: { athan: 876, iqamah: 870 } };
+  assert.deepEqual(day('2027-01-06', { published }).iqamah, { Fajr: 375, Dhuhr: 735, Asr: 890, Maghrib: 904, Isha: 990 });
+  assert.equal(day('2027-01-06', { published, source: 'timetable' }).iqamah.Fajr, 370);
+  assert.equal(dayTimes('2027-01-06', { published }), null);
+});
+
+test('Jumuah takes the place of Dhuhr Iqamah, on Fridays only', () => {
+  const published = { Jumuah: [750, 790] };
+  assert.deepEqual(day('2027-01-07', { published }).jumuah, []);
+  const friday = eventsOf(day('2027-01-08', { published })).filter(e => e.name === 'Dhuhr');
+  assert.deepEqual(friday.map(e => [e.kind, e.minutes]), [['athan', 721], ['jumuah', 750], ['jumuah', 790]]);
+  assert.deepEqual(day('2027-01-08', { published, jumuah: [780] }).jumuah, [780]);
+});
+
+test('the next event follows the day, stays for its minute, and goes on to tomorrow', () => {
+  const days = ['2027-01-05', '2027-01-06', '2027-01-07'].map(d => day(d));
+  const at = (date, minutes, seconds = 0) => {
+    const e = nextEvent(days, instantOf(date, minutes, LA) + seconds * 1000, LA);
+    return [e.kind, e.name, e.date, e.now];
+  };
+  assert.deepEqual(at('2027-01-06', 300), ['athan', 'Fajr', '2027-01-06', false]);
+  assert.deepEqual(at('2027-01-06', 352, 59), ['athan', 'Fajr', '2027-01-06', true]);
+  assert.deepEqual(at('2027-01-06', 353), ['iqamah', 'Fajr', '2027-01-06', false]);
+  assert.deepEqual(at('2027-01-06', 371), ['sunrise', 'Sunrise', '2027-01-06', false]);
+  assert.deepEqual(at('2027-01-06', 1000), ['athan', 'Fajr', '2027-01-07', false]);
+  // Yesterday's Isha after midnight comes before today's Fajr
+  const late = dayTimes('2027-01-05', { entry: entry({ Isha: 1460 }) });
+  assert.equal(nextEvent([late, day('2027-01-06')], instantOf('2027-01-06', 10, LA), LA).date, '2027-01-05');
+  assert.equal(nextEvent([], 0, LA), null);
+});
+
+test('only a change that stays is announced', () => {
+  const plan = { '2027-01-03': { Fajr: 375, Maghrib: 905 }, '2027-01-04': { Fajr: 375, Maghrib: 906 } };
+  const dayOf = date => dayTimes(date, { entry: entry(plan[date] ?? (date > '2027-01-04' ? { Fajr: 375, Maghrib: 900 + Number(date.slice(8)) } : {})) });
+  assert.deepEqual(iqamahChange(dayOf, '2027-01-01', 7), { date: '2027-01-03', times: { Fajr: 375 } });
+  assert.equal(iqamahChange(dayOf, '2027-01-03', 7), null);
+  assert.equal(iqamahChange(() => null, '2027-01-03', 7), null);
+});
+
+test('a daily Iqamah that stands still for a day is not announced, across a whole year', async () => {
+  const { calculatedRows } = await import('../src/calculate.js');
+  const { buildSchedule } = await import('../src/timetable-calc.js');
+  const { addDays } = await import('../src/printable.js');
+  const rows = await calculatedRows({ latitude: 51.5, longitude: -0.13, method: 'MuslimWorldLeague', madhab: 'shafi', highLatitude: 'auto', adjust: {} }, 'Europe/London', '2027-01-01', '2027-12-31');
+  const prayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+  const schedule = new Map(buildSchedule(rows, { prayers, weekStart: 'Sunday', offsets: { Fajr: 20, Dhuhr: 15, Asr: 10, Maghrib: 10, Isha: 10 }, thresholds: {}, fixedTimes: {}, daily: ['Maghrib'], seasons: [], round: 5 }).map(e => [e.row.date, e]));
+  const dayOf = date => dayTimes(date, { entry: schedule.get(date) });
+  const seen = new Set();
+  for (let date = '2027-01-02'; date < '2027-12-20'; date = addDays(date, 1)) {
+    const change = iqamahChange(dayOf, date, 7);
+    if (!change) continue;
+    seen.add(change.date);
+    assert.equal(new Date(change.date).getUTCDay(), 0, `${change.date} ${JSON.stringify(change.times)}`);
+  }
+  assert.ok(seen.size > 30);
+  assert.ok(seen.has('2027-03-28'), 'the week clocks change');
+});
+
+test('countdown and Hijri date', () => {
+  assert.deepEqual([3849000, 249000, 400, -5].map(countdown), ['1:04:09', '4:09', '0:01', '0:00']);
+  assert.match(hijriLabel('2027-02-09'), /^Ramadan \d, 1448$/);
+  assert.notEqual(hijriLabel('2027-01-06', -1), hijriLabel('2027-01-06'));
+});

@@ -1,0 +1,89 @@
+import { KEY, expect, openAt, rows, test } from './fixtures.js';
+
+/** A Masjidal answer for the month asked for, with Iqamah n minutes after Athan. */
+async function masjidal(page, after) {
+  await page.route('https://api.masjidal.com/**', route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    const month = new URL(route.request().url()).searchParams.get('start_date').slice(0, 7);
+    const clock = m => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'AM' : 'PM'}`;
+    return route.fulfill({ headers, json: { data: { timings: rows.filter(r => r.date.startsWith(month)).map(r => ({
+      date: `Day, ${new Date(r.date).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })}`,
+      salah: { fajr: clock(r.Fajr), sunrise: clock(r.Sunrise), zuhr: clock(r.Dhuhr), asr: clock(r.Asr), maghrib: clock(r.Maghrib), isha: clock(r.Isha) },
+      iqamah: { ...Object.fromEntries([['fajr', 'Fajr'], ['zuhr', 'Dhuhr'], ['asr', 'Asr'], ['maghrib', 'Maghrib'], ['isha', 'Isha']].map(([k, p]) => [k, clock(r[p] + after)])), jummah1: '12:30 PM', jummah2: '1:10 PM' },
+    })) } } });
+  });
+}
+const row = (page, name) => page.locator('.row', { hasText: name });
+/** No part of the screen is cut off or runs into another. */
+const overflows = page => page.evaluate(() => [...document.querySelectorAll('#screen, .side, .times, .next, .news, .row, .row > span, .item, h1, .clock, .count')]
+  .filter(n => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).display !== 'inline' || n.getBoundingClientRect().bottom > innerHeight + 3 || n.getBoundingClientRect().right > innerWidth + 3)
+  .map(n => `${n.className || n.tagName}: ${n.textContent.slice(0, 40)}`));
+
+test('the TV screen counts down, goes through Athan and Iqamah, and on to tomorrow', async ({ page }) => {
+  await openAt(page, '/tv.html', '2027-01-06T17:50:00-08:00');
+  await expect(page.locator('.clock')).toHaveText('5:50PM');
+  await expect(page.locator('.dates')).toContainText('Wednesday, January 6');
+  await expect(page.locator('.dates')).toContainText('1448');
+  await expect(page.locator('.next')).toContainText('Isha Athan in');
+  await expect(row(page, 'Isha')).toHaveClass(/current/);
+  await expect(page.locator('.count')).toHaveText('23:00');
+  await page.clock.runFor('23:10');
+  await expect(page.locator('.next')).toContainText('It is time for');
+  await page.clock.runFor('01:00');
+  await expect(page.locator('.next')).toContainText('Isha Iqamah in');
+  await page.clock.runFor('20:00');
+  await expect(page.locator('.row.head')).toContainText('Tomorrow');
+  await expect(row(page, 'Fajr')).toHaveClass(/current/);
+});
+
+test('the TV screen shows the Iqamah and Jumuah on Masjidal, and changes ahead', async ({ page }) => {
+  await masjidal(page, 11);
+  await openAt(page, '/tv.html', '2027-01-08T08:00:00-08:00');
+  await expect(row(page, 'Asr')).toContainText('2:52'); // 2:41 + 11; ours is 2:50
+  await expect(row(page, 'Jumuah')).toContainText('12:30');
+  await expect(page.locator('.news')).toContainText('12:30 PM · 1:10 PM');
+  await openAt(page, '/tv.html?ours#from=timetable&note=Silence+phones&hijri=-1', '2027-01-08T08:00:00-08:00');
+  await expect(row(page, 'Asr')).toContainText('2:50');
+  await expect(page.locator('.news')).toContainText('New Iqamah from Sunday, January 10');
+  await expect(page.locator('.news')).toContainText('Silence phones');
+});
+
+test('TV options are kept in the address, and stay out of the way', async ({ page }) => {
+  await openAt(page, '/tv.html');
+  await expect(page.locator('.version-bar')).toBeHidden();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#options')).toBeVisible();
+  await expect(page.locator('#options .version-bar')).toContainText('Version');
+  await page.getByLabel('Jumuah').fill('1:30 PM');
+  await page.getByLabel('Message').fill('Welcome');
+  await page.keyboard.press('Tab');
+  await page.getByLabel('Hijri date').selectOption('1');
+  await expect(page).toHaveURL(/hijri=1&jumuah=1%3A30\+PM&note=Welcome/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#options')).toBeHidden();
+  await expect(page.locator('.news')).toContainText('1:30 PM');
+});
+
+for (const [name, width, height] of [['1080p', 1920, 1080], ['720p', 1280, 720], ['upright', 1080, 1920], ['4:3', 1024, 768]]) {
+  test(`everything fits a ${name} screen, with long names`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openAt(page, '/tv.html#at=40.71,-74.01&method=NorthAmerica&name=Islamic+Society+of+Greater+Springfield+Community+Center&tz=America/New_York&words=Maghrib:Maghreb,Dhuhr:Zuhr,Iqamah:Jamaat'
+      + '&jumuah=12:30+PM,1:10+PM,1:45+PM&seconds=1&note=Please+silence+your+phone+and+keep+the+back+rows+clear+for+families', '2027-03-12T22:30:00-05:00');
+    await expect(page.locator('.count')).toBeVisible();
+    await expect(page.locator('.news')).toContainText('Clocks go forward 1 hour');
+    expect(await overflows(page)).toEqual([]);
+  });
+}
+
+test('the TV screen warns about a wrong clock and about old times', async ({ page }) => {
+  await masjidal(page, 11);
+  await page.route('**/version.json*', route => route.fulfill({ headers: { date: 'Wed, 06 Jan 2027 22:00:00 GMT' }, json: { build: 'x' } }));
+  await openAt(page, `/tv.html#key=${KEY}&name=Guest&tz=America/Los_Angeles`, '2027-01-06T14:07:00-08:00');
+  await expect(page.locator('.news')).toContainText('7 minutes fast');
+  await page.route('https://api.masjidal.com/**', route => route.abort());
+  await page.clock.runFor('50:00');
+  await expect(page.locator('.news')).toContainText('Times last read today at 2:0');
+  await expect(row(page, 'Maghrib')).toContainText('4:57');
+});

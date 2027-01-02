@@ -6,8 +6,9 @@ const NEXT = { light: 'dark', dark: 'system', system: 'light' };
 const LINK = /([#&?])theme=(light|dark)\b&?/;
 const system = window.matchMedia('(prefers-color-scheme: dark)');
 
+const standard = document.documentElement.dataset.defaultTheme ?? 'system'; // the TV screen starts dark
 const saved = () => {
-  try { return LABELS[localStorage.getItem(KEY)] ? localStorage.getItem(KEY) : 'system'; } catch { return 'system'; }
+  try { return LABELS[localStorage.getItem(KEY)] ? localStorage.getItem(KEY) : standard; } catch { return standard; }
 };
 let choice = LINK.exec(location.href)?.[2] ?? saved(); // a link can set the theme, until the button is used
 const isDark = () => choice === 'dark' || (choice === 'system' && system.matches);

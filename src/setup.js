@@ -166,7 +166,8 @@ async function create(event) {
   result.replaceChildren(...checks, output('Link', link), output('Embed code', embed),
     el('div', { class: 'card-actions' },
       el('a', { class: 'button-link', href: link }, 'Open the timetable'),
-      el('a', { class: 'button-link', href: `./print.html#${writeLink(settings)}&print=month` }, 'Print a month')));
+      el('a', { class: 'button-link', href: `./print.html#${writeLink(settings)}&print=month` }, 'Print a month'),
+      el('a', { class: 'button-link', href: `./tv.html#${writeLink(settings)}` }, 'TV screen')));
 }
 
 // --- Finding a place ---

@@ -113,6 +113,8 @@ if (here.searchParams.get('v') === BUILD) {
 }
 
 if (!LOCAL) {
+  // Keeps a copy of this version for when there is no connection (sw.js)
+  navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch(e => console.warn('No offline copy.', e));
   showReleases();
   if (PINNED) {
     status.textContent = 'An earlier version';

@@ -9,6 +9,7 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     timezoneId: 'America/New_York', // not the masjid's, which must not matter
+    serviceWorkers: 'block', // its requests would get past the stand-ins; offline.spec.js allows it
     channel: process.env.BROWSER_CHANNEL, // "chrome" uses the one installed here
   },
   projects: [
