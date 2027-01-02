@@ -194,13 +194,28 @@ const shownIqamah = () => (choice.sheet === 'ramadan' && choice.times === 'athan
 function ramadanColumns(lines) {
   const jumuahTimes = fridays(lines.map(l => l.date)).times;
   const write = choice.times === 'athan' ? fullTime : time; // every prayer's Iqamah leaves no room for AM and PM
-  const athan = (prayer, attrs) => l => el('td', attrs, write(l.row?.[prayer]));
-  const iqamah = prayer => l => iqamahCell(l, prayer);
+  // The same time for some days in a row is written once, as in the timetable. Friday keeps a row of its own.
+  const clockAt = lines.findIndex(l => l.date === clockIn(lines.map(x => x.date))?.date);
+  const grouped = (value, cell) => {
+    const spans = mergedRows(lines.map((l, i) => (!Number.isFinite(value(l)) ? null : weekday(l.date) === 'Fri' ? `Friday ${i}` : value(l))), 3, clockAt);
+    return l => {
+      const rows = spans[l.number - 1];
+      if (!rows) return null;
+      const td = cell(l);
+      if (rows > 1) {
+        td.rowSpan = rows;
+        td.classList.add('grouped');
+      }
+      return td;
+    };
+  };
+  const athan = (prayer, attrs) => grouped(l => l.row?.[prayer], l => el('td', attrs, write(l.row?.[prayer])));
+  const iqamah = prayer => grouped(l => l.iqamah[prayer], l => iqamahCell(l, prayer));
   const jumuahOr = cell => l => { // Jumuah takes the place of Dhuhr on Fridays
     const [first] = jumuahTimes[l.date] ?? [];
     return Number.isFinite(first) ? el('td', { class: 'jumuah' }, write(first)) : cell(l);
   };
-  const suhoor = [word('Suhoor'), 'ends', l => el('td', { class: 'fast' }, write(l.row?.Fajr - choice.suhoor)), 'fast'];
+  const suhoor = [word('Suhoor'), 'ends', grouped(l => l.row?.Fajr, l => el('td', { class: 'fast' }, write(l.row?.Fajr - choice.suhoor))), 'fast'];
   const sunrise = [word('Sunrise'), choice.words.Sunrise ? '' : 'Shuruq', athan('Sunrise', { class: 'sunrise' })];
   const days = [
     [word('Ramadan'), '', l => el('th', { scope: 'row' }, String(l.number))],
@@ -212,7 +227,7 @@ function ramadanColumns(lines) {
       [word('Iftar'), `${word('Maghrib')} ${word('Athan')}`, athan('Maghrib', { class: 'fast' }), 'fast'], [word('Maghrib'), word('Iqamah'), iqamah('Maghrib')], [word('Isha'), word('Iqamah'), iqamah('Isha')]];
   }
   // An Isha set for a while is written once, down the side of its days
-  const spans = mergedRows(lines.map(l => l.iqamah.Isha), 5, lines.findIndex(l => l.date === clockIn(lines.map(x => x.date))?.date));
+  const spans = mergedRows(lines.map(l => l.iqamah.Isha), 5, clockAt);
   const isha = l => {
     const rows = spans[l.number - 1];
     if (!rows) return null;
@@ -220,13 +235,21 @@ function ramadanColumns(lines) {
       : el('td', { class: 'iqamah merged', rowspan: rows }, el('span', {}, fullTime(l.iqamah.Isha)));
   };
   return [...days, suhoor, [word('Fajr'), word('Athan'), athan('Fajr')], sunrise, [word('Dhuhr'), word('Athan'), jumuahOr(athan('Dhuhr'))], [word('Asr'), word('Athan'), athan('Asr')],
-    [word('Maghrib'), word('Iftar'), athan('Maghrib', { class: 'fast' }), 'fast'], [word('Isha'), word('Iqamah'), isha]];
+    [word('Maghrib'), word('Iftar'), athan('Maghrib', { class: 'fast' }), 'fast'], [word('Isha'), word('Athan'), athan('Isha')], [word('Isha'), word('Iqamah'), isha]];
 }
+
+// An Isha that is one time all month is worth saying at the top too
+const allMonth = lines => {
+  const times = new Set(lines.map(l => l.iqamah.Isha));
+  const [only] = times;
+  return times.size === 1 && Number.isFinite(only) ? `${formatTime(only)} every night` : null;
+};
 
 const autoFooter = (lines, friday) => [
   friday && `On Fridays, the ${word('Dhuhr')} column shows ${/ and /.test(friday) ? 'the first ' : ''}${word('Jumuah')}.`,
   choice.times === 'iqamah' && shaded(lines),
-  `The start of ${word('Ramadan')} and Eid depend on the moon.`,
+  choice.suhoor ? `${word('Suhoor')} ends ${choice.suhoor} ${choice.suhoor === 1 ? 'minute' : 'minutes'} before ${word('Fajr')} ${word('Athan')}.` : `${word('Suhoor')} ends at ${word('Fajr')} ${word('Athan')}.`,
+  `The start of ${word('Ramadan')} and Eid depend on the moon${choice.site || choice.phone ? `: check ${choice.site || choice.phone}` : ''}.`,
 ].filter(Boolean).join(' ');
 
 function ramadanSheet() {
@@ -246,7 +269,7 @@ function ramadanSheet() {
         el('h1', {}, titleText(), choice.arabic ? el('span', { class: 'arabic', lang: 'ar', dir: 'rtl' }, choice.arabic) : null),
         el('p', { class: 'dates' }, `${dateLabel(dates[0])} to ${dateLabel(dates.at(-1))}`)),
       choice.design === 'stars' ? draws(rosette) : null),
-    facts([[word('Jumuah'), friday], [word('Taraweeh'), choice.taraweeh], [word('Eid prayer'), choice.eid],
+    facts([[word('Jumuah'), friday], [`${word('Isha')} ${word('Iqamah')}`, allMonth(lines)], [word('Taraweeh'), choice.taraweeh], [word('Eid prayer'), choice.eid],
       ['Clocks change', clockFact(clock)]]),
     el('table', {},
       el('thead', {}, el('tr', {}, side.head(1), ...columns.map(([name, under, , kind]) => el('th', { scope: 'col', class: kind }, name, under ? el('small', {}, under) : null)))),

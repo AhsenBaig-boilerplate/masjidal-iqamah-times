@@ -175,7 +175,7 @@ button, input, select { font: inherit; }
 .ramadan .facts { justify-content: center; }
 .ramadan td.fast { background: var(--fast); color: var(--fast-text); font-weight: 700; }
 .ramadan thead th.fast { background: var(--fast-head); color: var(--fast-head-text); }
-.ramadan tbody tr:nth-child(even) > :not(.clock-side, .merged) { background: var(--stripe); }
+.ramadan tbody tr:nth-child(even) > :not(.clock-side, .merged, .grouped) { background: var(--stripe); }
 .ramadan tbody tr:nth-child(even) > td.fast { background: var(--stripe-fast); }
 /* Friday stands out by color, weight and lines, so it also does in gray */
 .ramadan tbody tr.friday > :not(.clock-side, .merged) { border-top: 0.6mm solid var(--main); border-bottom: 0.6mm solid var(--main); background: var(--friday-row); font-weight: 700; }
@@ -187,6 +187,9 @@ button, input, select { font: inherit; }
 .art { display: block; flex: none; fill: currentColor; }
 
 .ramadan tbody td.merged { background: var(--stripe); }
+/* One time for several days: plain paper, so it reads as one block between the stripes */
+.ramadan tbody td.grouped { background: var(--paper); }
+.ramadan tbody td.fast.grouped { background: var(--fast); }
 .ramadan td.merged span { writing-mode: vertical-rl; font-size: 1.35em; letter-spacing: 0.12em; }
 
 /* Banner: crimson, navy and tan, after the masjid's 2026 schedule */

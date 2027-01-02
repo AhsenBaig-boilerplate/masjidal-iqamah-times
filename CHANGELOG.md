@@ -8,6 +8,7 @@ Use a **major** version when saved links or settings would stop working, **minor
 
 - **Tabs:** the main page is now in three parts: Today, Timetable, and Print & share. It opens on the one you used last, and Timetable shows ⚠️ when Masjidal has an Iqamah before Athan.
 - **Scrolling the timetable:** the month stays in view under the heading, and each prayer's name stays in view while its columns are on screen.
+- **Ramadan schedule:** the same time for several days is written once, Isha Athan has its own column, and a set Isha is also named at the top. The foot says when Suhoor ends and where to check the start of Ramadan and Eid.
 
 ## 1.6.1 (January 2, 2027)
 

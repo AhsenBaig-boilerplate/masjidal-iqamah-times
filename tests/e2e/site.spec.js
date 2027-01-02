@@ -75,7 +75,6 @@ test('the month and the prayer stay in view while the table is scrolled', async 
   await openAt(page, '/');
   await openTimetable(page);
   const table = page.locator('.table-container');
-  const head = page.locator('.prayer-table thead');
   const scrollTo = (day, month) => table.evaluate((t, date) => { t.scrollTop = t.querySelector(`[data-date="${date}"]`).offsetTop - 150; }, `2027-${month}-${day}`);
   const shown = () => table.evaluate(t => { // what is really on top, just below the heading
     const box = t.querySelector('thead').getBoundingClientRect();
@@ -85,7 +84,8 @@ test('the month and the prayer stay in view while the table is scrolled', async 
   expect(await shown()).toBe('January 2027');
   await scrollTo('15', '02');
   expect(await shown()).toBe('February 2027');
-  await expect(head).toBeInViewport();
+  await page.evaluate(() => scrollTo(0, 1e6));
+  expect(await page.evaluate(() => document.querySelector('.prayer-table thead').getBoundingClientRect().top - document.querySelector('.top-bar').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
   const names = await table.evaluate(t => {
     const all = [...t.querySelectorAll('thead th[colspan]')];
     const left = t.getBoundingClientRect().left + all[0].parentElement.firstElementChild.offsetWidth;
@@ -175,6 +175,20 @@ for (const [sheet, hash] of [['a month', 'print=month&month=2027-03'], ...['bann
     }
   });
 }
+
+test('the Ramadan schedule groups equal times, says Isha once, and keeps Fridays whole', async ({ page }) => {
+  await openAt(page, '/print.html#print=ramadan&start=2027-02-08&isha-time=7:30+PM');
+  const rows = page.locator('.sheet tbody tr');
+  await expect(page.locator('.facts')).toContainText('7:30 PM every night');
+  await expect(rows.first().locator('.merged')).toHaveAttribute('rowspan', '30');
+  const dhuhr = rows.first().locator('.grouped');
+  await expect(dhuhr).toHaveText('12:11 PM');
+  await expect(dhuhr).toHaveAttribute('rowspan', '4'); // Monday to Thursday
+  const columns = await page.locator('.sheet thead th').count();
+  for (const friday of await page.locator('.sheet tr.friday').all()) await expect(friday.locator('> *')).toHaveCount(columns - 1); // all but the merged Isha
+  await openAt(page, '/print.html?again#print=ramadan&start=2027-02-08&times=iqamah&from=timetable');
+  await expect(page.locator('.sheet tbody .iqamah.grouped').first()).toBeVisible();
+});
 
 test('every page follows dark mode', async ({ page }) => {
   for (const path of ['/#theme=dark', '/setup.html#theme=dark', '/print.html#theme=dark']) {

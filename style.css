@@ -282,7 +282,7 @@ select {
 }
 .table-container {
   position: relative;
-  max-height: 80vh;
+  max-height: max(360px, calc(100dvh - 180px)); /* with the page scrolled to its end, the heading still clears the top bar */
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -778,6 +778,9 @@ html:not(.embed) #app-container:has(.top-bar) {
     flex-wrap: wrap;
     gap: 4px 12px;
     padding-bottom: 0;
+  }
+  .table-container {
+    max-height: max(340px, calc(100dvh - 260px));
   }
   .top-bar .tabs {
     order: 1;
