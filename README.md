@@ -94,10 +94,14 @@ Iqamah on it comes from Masjidal, so enter the times there; nothing is filled in
 | `from=timetable` | Our Iqamah, instead of the one on Masjidal | |
 | `seconds=1` | Clock with seconds | |
 | `contrast=high` | White and yellow on black, for a bright room or low vision | |
+| `night` | `dim` (standard), `black` or `off` | `night=black` |
+| `night-after` | Minutes after Isha Iqamah that night starts, 60 if left out | `night-after=90` |
+| `night-before` | Minutes before Fajr Athan that it ends, 30 if left out | `night-before=45` |
+| `night-ramadan=1` | Night also in Ramadan; otherwise the screen stays bright for Taraweeh | |
 
 **Iqamah is the one published on Masjidal**, so the screen matches the Masjidal app. Our own is shown where Masjidal has none, or has one before Athan. New times are announced up to 7 days ahead, except for prayers that move with Athan every day.
 
-The screen reads the times every 10 minutes, updates itself, asks the browser to keep the display on and moves the picture by a few pixels to avoid burn-in. It warns when the device's clock is more than 2 minutes off, or when times could not be read for 45 minutes.
+The screen reads the times every 10 minutes, updates itself, asks the browser to keep the display on and moves the picture a little every minute, within its margins, to avoid burn-in. At night it wakes for a minute when someone uses it, and it stays bright while the device's clock is wrong, so that the warning shows. A black screen does not turn the TV off. It warns when the device's clock is more than 2 minutes off, or when times could not be read for 45 minutes.
 
 Nothing on the site is told by color alone, and `tests/contrast.test.js` checks the colors as people with each kind of color blindness see them. Keep both when changing colors.
 

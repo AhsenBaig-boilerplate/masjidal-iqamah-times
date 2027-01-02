@@ -4,6 +4,11 @@ What people will notice, newest first. The site shows this under "What's new". E
 
 Use a **major** version when saved links or settings would stop working, **minor** for new features and **patch** for fixes.
 
+## 1.3.0 (January 2, 2027)
+
+- **Night on the TV screen:** it dims an hour after Isha Iqamah and brightens 30 minutes before Fajr Athan, all year round. It can go black or stay bright instead, and the times can be changed. In Ramadan it stays bright unless you choose otherwise.
+- **Less burn-in:** the TV picture moves further each minute.
+
 ## 1.2.0 (January 1, 2027)
 
 - **Easier to see:** the TV screen marks the next prayer with an outline and an arrow, not by color alone. A new "High contrast" option shows white and yellow on black.

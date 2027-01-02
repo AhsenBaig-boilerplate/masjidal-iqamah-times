@@ -95,3 +95,25 @@ export function countdown(ms) {
 /** The Hijri date, "Rajab 23, 1448", moved by days where the month began on another day than in the calendar. */
 export const hijriLabel = (date, days = 0) => new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' })
   .format(new Date(`${addDays(date, days)}T00:00:00Z`)).replace(/ AH$/, '');
+
+const isRamadan = (date, days) => hijriLabel(date, days).startsWith('Ramadan');
+
+/**
+ * Whether it is night for the screen: from some minutes after Isha Iqamah to some minutes before the next
+ * Fajr Athan. A night belongs to the Hijri date of the morning after it, so Ramadan's first is its first Taraweeh.
+ */
+export function isNight(days, now, timeZone, { after, before, ramadan, hijri = 0 }) {
+  return days.some((day, i) => {
+    const morning = days[i + 1];
+    if (morning?.date !== addDays(day.date, 1) || (!ramadan && isRamadan(morning.date, hijri))) return false;
+    const start = instantOf(day.date, (day.iqamah.Isha ?? day.athan.Isha) + after, timeZone);
+    const end = instantOf(morning.date, morning.athan.Fajr - before, timeZone);
+    return now >= start && now < end; // false when a time is missing
+  });
+}
+
+/** How far to move the picture at a minute of the day, -1 to 1 each way: a step at a time, over 49 places. */
+export function drift(minute) {
+  const wave = n => Math.abs(((n + 3) % 12) - 6) / 3 - 1; // 0, a third, and so on, to 1 and back to -1
+  return [wave(minute), wave(Math.floor(minute / 12))];
+}
