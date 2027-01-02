@@ -12,7 +12,7 @@
     (function () {
       var version = 'dev';
       if (version === 'dev') version += Date.now(); // running locally: never cache
-      ['app', 'calculate', 'data', 'dst', 'live', 'masjid-config', 'message', 'published', 'settings', 'theme', 'timetable-calc', 'timetable-layout', 'timetable-utils', 'version'].forEach(function (name) {
+      ['app', 'calculate', 'data', 'dst', 'live', 'masjid-config', 'message', 'published', 'settings', 'settings-panel', 'theme', 'timetable-calc', 'timetable-layout', 'timetable-utils', 'version'].forEach(function (name) {
         var link = document.createElement('link');
         link.rel = 'modulepreload';
         link.href = './src/' + name + '.js?v=' + version;
@@ -30,10 +30,16 @@
 </head>
 <body>
   <div id="app-container">
-    <div class="toolbar">
-      <button id="theme-toggle">🌗 System</button>
-      <button id="debug-toggle">🐛 Debug: OFF</button>
-    </div>
+    <header class="top-bar">
+      <div>
+        <h1 id="page-title">Masjid Visalia</h1>
+        <p>Athan &amp; Iqamah times</p>
+      </div>
+      <div class="toolbar">
+        <button type="button" id="theme-toggle">🌗 System</button>
+        <button type="button" id="open-settings" aria-haspopup="dialog" disabled>⚙️ Settings</button>
+      </div>
+    </header>
     <div class="widgets">
       <div id="prayer-widget"></div>
       <div class="side-column">

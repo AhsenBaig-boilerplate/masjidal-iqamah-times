@@ -268,22 +268,25 @@ const nightField = (name, label) => {
     i => { if (i.reportValidity()) set(name, Number(i.value)); });
 };
 const jumuahInput = el('input', { id: 'tv-jumuah', maxlength: CONTACT.jumuah, placeholder: masjid.key ? 'From Masjidal' : '12:30 PM, 1:10 PM', value: options.jumuah });
-document.getElementById('option-fields').append(...[
-  option('tv-arabic', 'Arabic', pick('tv-arabic', [[1, 'Show'], [0, 'Hide']], Number(options.arabic)), i => set('arabic', i.value === '1')),
-  option('tv-hijri', 'Hijri date', pick('tv-hijri', [[-2, '2 days earlier'], [-1, '1 day earlier'], [0, 'As calculated'], [1, '1 day later'], [2, '2 days later']], options.hijri), i => set('hijri', Number(i.value))),
-  option('tv-jumuah', word('Jumuah'), jumuahInput, i => {
-    i.setCustomValidity(!i.value.trim() || readTimes(i.value, 'Dhuhr', parseTime) ? '' : 'Write times like 12:30 PM, 1:10 PM.');
-    if (i.reportValidity()) set('jumuah', i.value.trim());
-  }),
-  masjid.key ? option('tv-from', word('Iqamah'), pick('tv-from', [['masjidal', 'From Masjidal'], ['timetable', 'From this timetable']], options.from), i => set('from', i.value)) : null,
-  option('tv-note', 'Message', el('input', { id: 'tv-note', maxlength: 200, value: options.note, placeholder: 'Please silence your phone' }), i => set('note', i.value.trim())),
-  option('tv-seconds', 'Clock', pick('tv-seconds', [['', 'Hours and minutes'], ['1', 'With seconds']], options.seconds ? '1' : ''), i => set('seconds', i.value === '1')),
-  option('tv-night', 'At night', pick('tv-night', [['dim', 'Dim the screen'], ['black', 'Black screen'], ['off', 'Stay bright']], options.night), i => { set('night', i.value); showNight(); }),
-  nightField('after', `Minutes after ${word('Isha')} ${word('Iqamah')}`),
-  nightField('before', `Until minutes before ${word('Fajr')} ${word('Athan')}`),
-  option('tv-night-ramadan', 'Nights of Ramadan', pick('tv-night-ramadan', [['', 'Stay bright'], ['1', 'Like other nights']], options.ramadan ? '1' : ''), i => set('ramadan', i.value === '1')),
-  option('tv-contrast', 'Colors', pick('tv-contrast', [['', 'Light or dark'], ['high', 'High contrast']], options.contrast), i => { set('contrast', i.value); showContrast(); }),
-].filter(Boolean));
+const group = (title, ...fields) => el('fieldset', {}, el('legend', {}, title), ...fields.filter(Boolean));
+document.getElementById('option-fields').append(
+  group('🖥️ Display',
+    option('tv-arabic', 'Arabic', pick('tv-arabic', [[1, 'Show'], [0, 'Hide']], Number(options.arabic)), i => set('arabic', i.value === '1')),
+    option('tv-seconds', 'Clock', pick('tv-seconds', [['', 'Hours, minutes'], ['1', 'With seconds']], options.seconds ? '1' : ''), i => set('seconds', i.value === '1')),
+    option('tv-hijri', 'Hijri date', pick('tv-hijri', [[-2, '2 days earlier'], [-1, '1 day earlier'], [0, 'As calculated'], [1, '1 day later'], [2, '2 days later']], options.hijri), i => set('hijri', Number(i.value))),
+    option('tv-contrast', 'Colors', pick('tv-contrast', [['', 'Light or dark'], ['high', 'High contrast']], options.contrast), i => { set('contrast', i.value); showContrast(); })),
+  group('🕌 Times and message',
+    masjid.key ? option('tv-from', word('Iqamah'), pick('tv-from', [['masjidal', 'From Masjidal'], ['timetable', 'This timetable']], options.from), i => set('from', i.value)) : null,
+    option('tv-jumuah', word('Jumuah'), jumuahInput, i => {
+      i.setCustomValidity(!i.value.trim() || readTimes(i.value, 'Dhuhr', parseTime) ? '' : 'Write times like 12:30 PM, 1:10 PM.');
+      if (i.reportValidity()) set('jumuah', i.value.trim());
+    }),
+    option('tv-note', 'Message', el('input', { id: 'tv-note', maxlength: 200, value: options.note, placeholder: 'Please silence your phone' }), i => set('note', i.value.trim()))),
+  group('🌙 Night',
+    option('tv-night', 'At night', pick('tv-night', [['dim', 'Dim the screen'], ['black', 'Black screen'], ['off', 'Stay bright']], options.night), i => { set('night', i.value); showNight(); }),
+    option('tv-night-ramadan', 'Nights of Ramadan', pick('tv-night-ramadan', [['', 'Stay bright'], ['1', 'Like other nights']], options.ramadan ? '1' : ''), i => set('ramadan', i.value === '1')),
+    nightField('after', `Minutes after ${word('Isha')} ${word('Iqamah')}`),
+    nightField('before', `Until minutes before ${word('Fajr')} ${word('Athan')}`)));
 function showNight() {
   for (const id of ['tv-night-after', 'tv-night-before', 'tv-night-ramadan']) document.getElementById(id).parentElement.hidden = options.night === 'off';
 }

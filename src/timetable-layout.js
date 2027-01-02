@@ -40,9 +40,10 @@ export function createNotice(kind, text, actions = [], details = []) {
 export function createMonthPager(months, selected, todayMonth, view, onSelect, onView) {
 	const showAll = view === ALL_MONTHS;
 	const index = showAll ? -1 : months.indexOf(selected);
+	const wide = text => el('span', { class: 'wide' }, text); // left out on a phone
 	const step = (id, label, text, target) => el('button', {
 		type: 'button', id, 'aria-label': label, disabled: !target, onclick: () => onSelect(target, id),
-	}, text);
+	}, ...text);
 	const select = el('select', {
 		id: 'month-select', 'aria-label': 'First month to show', disabled: showAll, onchange: e => onSelect(e.target.value, 'month-select'),
 	}, ...months.map(m => el('option', { value: m }, monthLabel(m))));
@@ -52,10 +53,10 @@ export function createMonthPager(months, selected, todayMonth, view, onSelect, o
 	}, ...VIEWS.map(([value, label]) => el('option', { value }, label)));
 	viewSelect.value = view;
 	return el('nav', { class: 'month-pager', 'aria-label': 'Timetable month' },
-		step('month-prev', 'Previous month', '‹ Prev', index > 0 ? months[index - 1] : null),
+		step('month-prev', 'Previous month', ['‹', wide(' Prev')], index > 0 ? months[index - 1] : null),
 		select,
-		step('month-next', 'Next month', 'Next ›', index >= 0 ? months[index + 1] : null),
-		step('month-today', 'Go to this month', 'Today', !showAll && months.includes(todayMonth) && todayMonth !== selected ? todayMonth : null),
+		step('month-next', 'Next month', [wide('Next '), '›'], index >= 0 ? months[index + 1] : null),
+		step('month-today', 'Go to this month', ['Today'], !showAll && months.includes(todayMonth) && todayMonth !== selected ? todayMonth : null),
 		viewSelect);
 }
 
@@ -209,10 +210,9 @@ export function renderClockCard(target, { next, following, days, shift }) {
 		el('h3', {}, `⏰ ${clockTitle(next)}`),
 		el('p', { class: 'clock-date' }, `${DAYS[new Date(`${next.date}T00:00:00Z`).getUTCDay()]}, ${dateLabel(next.date)}`),
 		el('p', {}, `${when}, clocks go ${clockMove(next)} overnight.`),
-		shift.length ? el('table', {},
-			el('caption', {}, 'Athan times'),
+		shift.length ? el('details', { open: days <= 14 }, el('summary', {}, 'How Athan times move'), el('table', {},
 			el('thead', {}, el('tr', {}, ...['Prayer', 'Day before', 'From that day'].map(h => el('th', { scope: 'col' }, h)))),
-			el('tbody', {}, ...shift.map(s => el('tr', {}, el('th', { scope: 'row' }, s.prayer), el('td', {}, s.before), el('td', {}, s.after))))) : null,
+			el('tbody', {}, ...shift.map(s => el('tr', {}, el('th', { scope: 'row' }, s.prayer), el('td', {}, s.before), el('td', {}, s.after)))))) : null,
 		following ? el('p', { class: 'clock-next' }, `After that, clocks go ${direction(following)} on ${dateLabel(following.date)}.`) : null));
 }
 
@@ -326,32 +326,6 @@ export function showFound(table, mark, days, date, scroll) {
 	table.scrollLeft = cell.offsetLeft - left - Math.max(0, table.clientWidth - left - cell.offsetWidth) / 2;
 }
 
-export function createCSVUpload(app, onUpload) {
-	const input = el('input', {
-		type: 'file', id: 'csvfile', accept: '.csv,text/csv',
-		onchange: async () => {
-			const file = input.files[0];
-			if (file) onUpload(await file.text(), file.name);
-		},
-	});
-	app.append(el('div', { class: 'csv-upload-ui' }, el('label', { for: 'csvfile' }, el('b', {}, 'Upload CSV Timetable: ')), input));
-}
-
-export function createWeekStartSelector(app, weekStart, onChange) {
-	const select = el('select', { id: 'week-start', onchange: e => onChange(e.target.value) },
-		...['Sunday', 'Monday', 'Saturday'].map(day => el('option', { value: day }, day)));
-	select.value = weekStart;
-	app.append(el('div', { class: 'week-start-ui' }, el('label', { for: 'week-start' }, el('b', {}, 'Week starts on: ')), select));
-}
-
-/** Which weekly times to round to, in minutes. */
-export function createRoundingSelector(roundings, round, onChange) {
-	const select = el('select', { id: 'rounding', onchange: e => onChange(Number(e.target.value)) },
-		...roundings.map(n => el('option', { value: n }, `${n} minutes`)));
-	select.value = String(round);
-	return el('div', { class: 'week-start-ui' }, el('label', { for: 'rounding' }, el('b', {}, 'Round weekly Iqamah to: ')), select);
-}
-
 /** Which prayers follow each day's Athan instead of having one time a week. */
 export function createDailyPicker(prayers, daily, onChange) {
 	return el('fieldset', { class: 'daily-picker' },
@@ -361,282 +335,6 @@ export function createDailyPicker(prayers, daily, onChange) {
 			onchange: e => onChange(prayers.filter(p => (p === prayer ? e.target.checked : daily.includes(p)))),
 		}), ` ${prayer}`)),
 		el('p', {}, 'The others get one rounded time for the whole week.'));
-}
-
-export function createOffsetControls(app, prayers, prayerOffsets, staticIqamahOverrides, prayerThresholds, onOffsetChange, onFixedChange, onThresholdChange, { parseTime, formatTime, dailyPrayers = [] }) {
-	const offsetControls = document.createElement("div");
-	offsetControls.innerHTML = `<b>Set Iqamah Method:</b>`;
-	
-	const offsetTable = document.createElement("table");
-	offsetTable.className = 'offset-table';
-	offsetTable.style.margin = '10px 0 20px 0';
-	offsetTable.style.borderCollapse = 'collapse';
-	offsetTable.style.width = 'auto';
-	offsetTable.innerHTML = `<tr>
-		<th style='padding:4px 12px;'>Prayer</th>
-		<th style='padding:4px 12px;'>Method & Value</th>
-		<th style='padding:4px 12px;'>Offset Threshold (±min)</th>
-	</tr>`;
-	prayers.forEach(prayer => {
-		const tr = document.createElement('tr');
-		tr.innerHTML = `<td style='padding:4px 12px; font-weight:bold;'>${prayer}</td>`;
-		const tdMethod = document.createElement('td');
-		tdMethod.style.padding = '4px 12px';
-		// Modern toggle switch
-		const methodToggle = document.createElement('label');
-		methodToggle.style.display = 'inline-flex';
-		methodToggle.style.alignItems = 'center';
-		methodToggle.style.gap = '10px';
-		methodToggle.style.cursor = 'pointer';
-		methodToggle.innerHTML = `
-			<span style="font-weight:500;">${staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"] ? "Fixed Time" : dailyPrayers.includes(prayer) ? "Daily offset" : "Offset from Athan"}</span>
-			<input type="checkbox" class="toggle-input" role="switch" aria-label="${prayer}: use a fixed time" ${staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"] ? "checked" : ""}>
-			<span class="toggle-slider ${staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"] ? 'active' : ''}"></span>
-		`;
-		const toggleInput = methodToggle.querySelector('input[type="checkbox"]');
-		const slider = methodToggle.querySelector('.toggle-slider');
-		if (toggleInput && slider) {
-			slider.innerHTML = `<span class="toggle-slider-handle ${staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"] ? 'active' : 'inactive'}"></span>`;
-			toggleInput.addEventListener('change', () => {
-				// Save the time on show as well, so switching to Fixed takes effect straight away.
-				onFixedChange(prayer, { useFixed: toggleInput.checked, all: fixedValue() });
-			});
-		}
-		tdMethod.appendChild(methodToggle);
-		// Offset input
-		const offsetWrapper = document.createElement('div');
-		offsetWrapper.style.display = staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"] ? 'none' : 'inline-flex';
-		offsetWrapper.style.alignItems = 'center';
-		offsetWrapper.style.gap = '6px';
-		offsetWrapper.style.marginLeft = '16px';
-		offsetWrapper.innerHTML = `<span class="input-label">+ min</span>`;
-		const minusBtn = document.createElement('button');
-		minusBtn.textContent = '-';
-		minusBtn.style.width = '28px';
-		minusBtn.style.height = '28px';
-		minusBtn.style.fontSize = '18px';
-		minusBtn.style.marginRight = '4px';
-		const plusBtn = document.createElement('button');
-		plusBtn.textContent = '+';
-		plusBtn.style.width = '28px';
-		plusBtn.style.height = '28px';
-		plusBtn.style.fontSize = '18px';
-		plusBtn.style.marginLeft = '4px';
-		const offsetInput = document.createElement('input');
-		offsetInput.type = 'number';
-		offsetInput.setAttribute('aria-label', `${prayer} offset in minutes`);
-		offsetInput.min = 0;
-		offsetInput.max = 60;
-		offsetInput.step = 1;
-		offsetInput.value = prayerOffsets[prayer];
-		offsetInput.style.width = '48px';
-		offsetInput.style.textAlign = 'center';
-		offsetInput.addEventListener('change', e => {
-			let val = Math.max(0, Math.min(60, Math.round(Number(offsetInput.value)) || 0));
-			offsetInput.value = val;
-			onOffsetChange(prayer, val);
-		});
-		minusBtn.addEventListener('click', () => {
-			let val = Math.max(0, Math.min(60, Math.round(Number(offsetInput.value) / 5) * 5 - 5));
-			offsetInput.value = val;
-			onOffsetChange(prayer, val);
-		});
-		plusBtn.addEventListener('click', () => {
-			let val = Math.max(0, Math.min(60, Math.round(Number(offsetInput.value) / 5) * 5 + 5));
-			offsetInput.value = val;
-			onOffsetChange(prayer, val);
-		});
-		offsetWrapper.appendChild(minusBtn);
-		offsetWrapper.appendChild(offsetInput);
-		offsetWrapper.appendChild(plusBtn);
-		tdMethod.appendChild(offsetWrapper);
-		// Fixed time UI
-		const fixedWrapper = document.createElement('div');
-		fixedWrapper.style.display = staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["useFixed"] ? 'inline-flex' : 'none';
-		fixedWrapper.style.alignItems = 'center';
-		fixedWrapper.style.gap = '6px';
-		fixedWrapper.style.marginLeft = '16px';
-		fixedWrapper.innerHTML = `<span class="input-label">Time</span>`;
-		const timeInput = document.createElement('input');
-		timeInput.type = 'time';
-		timeInput.step = 300; // 5 min
-		timeInput.style.width = '120px';
-		let defaultFixed = "5:00 PM";
-		if (prayer === "Fajr") defaultFixed = "5:00 AM";
-		if (prayer === "Dhuhr") defaultFixed = "1:30 PM";
-		let curVal = staticIqamahOverrides[prayer] && staticIqamahOverrides[prayer]["all"] ? staticIqamahOverrides[prayer]["all"] : defaultFixed;
-		const savedMinutes = parseTime(curVal);
-		const fixedMinutes = Number.isFinite(savedMinutes) ? savedMinutes : parseTime(defaultFixed);
-		timeInput.value = `${String(Math.floor(fixedMinutes / 60)).padStart(2, '0')}:${String(fixedMinutes % 60).padStart(2, '0')}`;
-		timeInput.setAttribute('aria-label', `${prayer} fixed Iqamah time`);
-		const fixedValue = () => formatTime(parseTime(timeInput.value));
-		// The native input carries its own AM/PM, so there is no second toggle to contradict it.
-		timeInput.addEventListener('change', () => {
-			if (timeInput.value) onFixedChange(prayer, { useFixed: true, all: fixedValue() });
-		});
-		fixedWrapper.appendChild(timeInput);
-		tdMethod.appendChild(fixedWrapper);
-		
-		tr.appendChild(tdMethod);
-		
-		// Threshold controls column
-		const tdThreshold = document.createElement('td');
-		tdThreshold.style.padding = '4px 12px';
-		
-		const thresholdWrapper = document.createElement('div');
-		thresholdWrapper.className = 'threshold-wrapper';
-		// Thresholds only steer the weekly rounding
-		if (staticIqamahOverrides[prayer]?.useFixed || dailyPrayers.includes(prayer)) {
-			thresholdWrapper.classList.add('disabled');
-		}
-		
-		// Early threshold (negative)
-		const earlyGroup = document.createElement('div');
-		earlyGroup.className = 'threshold-group';
-		
-		const earlyLabel = document.createElement('span');
-		earlyLabel.className = 'threshold-label';
-		earlyLabel.textContent = 'Early';
-		
-		const earlyStepper = document.createElement('div');
-		earlyStepper.className = 'threshold-stepper';
-		
-		const negDecBtn = document.createElement('button');
-		negDecBtn.className = 'threshold-btn';
-		negDecBtn.textContent = '−';
-		negDecBtn.title = 'Decrease early threshold';
-		
-		const negValue = document.createElement('span');
-		negValue.className = 'threshold-value';
-		negValue.textContent = prayerThresholds[prayer]?.neg ?? -2;
-		
-		const negIncBtn = document.createElement('button');
-		negIncBtn.className = 'threshold-btn';
-		negIncBtn.textContent = '+';
-		negIncBtn.title = 'Increase early threshold';
-		
-		earlyStepper.appendChild(negDecBtn);
-		earlyStepper.appendChild(negValue);
-		earlyStepper.appendChild(negIncBtn);
-		
-		earlyGroup.appendChild(earlyLabel);
-		earlyGroup.appendChild(earlyStepper);
-		
-		// Separator
-		const separator = document.createElement('span');
-		separator.className = 'threshold-separator';
-		separator.textContent = '→';
-		
-		// Late threshold (positive)
-		const lateGroup = document.createElement('div');
-		lateGroup.className = 'threshold-group';
-		
-		const lateLabel = document.createElement('span');
-		lateLabel.className = 'threshold-label';
-		lateLabel.textContent = 'Late';
-		
-		const lateStepper = document.createElement('div');
-		lateStepper.className = 'threshold-stepper';
-		
-		const posDecBtn = document.createElement('button');
-		posDecBtn.className = 'threshold-btn';
-		posDecBtn.textContent = '−';
-		posDecBtn.title = 'Decrease late threshold';
-		
-		const posValue = document.createElement('span');
-		posValue.className = 'threshold-value';
-		posValue.textContent = prayerThresholds[prayer]?.pos ?? 3;
-		
-		const posIncBtn = document.createElement('button');
-		posIncBtn.className = 'threshold-btn';
-		posIncBtn.textContent = '+';
-		posIncBtn.title = 'Increase late threshold';
-		
-		lateStepper.appendChild(posDecBtn);
-		lateStepper.appendChild(posValue);
-		lateStepper.appendChild(posIncBtn);
-		
-		lateGroup.appendChild(lateLabel);
-		lateGroup.appendChild(lateStepper);
-		
-		// Unit label
-		const unitLabel = document.createElement('span');
-		unitLabel.className = 'threshold-unit';
-		unitLabel.textContent = 'min';
-		
-		// Event handlers
-		negDecBtn.addEventListener('click', () => {
-			let val = Math.max(-30, Number(negValue.textContent) - 1);
-			negValue.textContent = val;
-			onThresholdChange(prayer, val, Number(posValue.textContent));
-		});
-		
-		negIncBtn.addEventListener('click', () => {
-			let val = Math.min(0, Number(negValue.textContent) + 1);
-			negValue.textContent = val;
-			onThresholdChange(prayer, val, Number(posValue.textContent));
-		});
-		
-		posDecBtn.addEventListener('click', () => {
-			let val = Math.max(0, Number(posValue.textContent) - 1);
-			posValue.textContent = val;
-			onThresholdChange(prayer, Number(negValue.textContent), val);
-		});
-		
-		posIncBtn.addEventListener('click', () => {
-			let val = Math.min(30, Number(posValue.textContent) + 1);
-			posValue.textContent = val;
-			onThresholdChange(prayer, Number(negValue.textContent), val);
-		});
-		
-		thresholdWrapper.appendChild(earlyGroup);
-		thresholdWrapper.appendChild(separator);
-		thresholdWrapper.appendChild(lateGroup);
-		thresholdWrapper.appendChild(unitLabel);
-		
-		tdThreshold.appendChild(thresholdWrapper);
-		
-		tr.appendChild(tdThreshold);
-		offsetTable.appendChild(tr);
-	});
-	offsetControls.appendChild(offsetTable);
-	app.appendChild(offsetControls);
-}
-
-const seasonDateLabel = key => (key.length === 5 ? `${MONTHS[Number(key.slice(0, 2)) - 1]} ${Number(key.slice(3))}` : dateLabel(key));
-
-/** Seasonal times: a list of rules and a form to add one. onReset is null when nothing was changed. */
-export function createSeasonalRules(app, prayers, rules, onChange, onReset, { parseTime, formatTime }) {
-	const items = rules.map((rule, i) => el('li', {},
-		el('span', {}, `${rule.prayer} at ${formatTime(parseTime(rule.time))}, ${seasonDateLabel(rule.from)} to ${seasonDateLabel(rule.to)}${rule.from.length === 5 ? ', every year' : ''}`),
-		el('button', { type: 'button', 'aria-label': `Remove seasonal time ${i + 1}, ${rule.prayer}`, onclick: () => onChange(rules.filter((_, j) => j !== i)) }, 'Remove')));
-
-	const prayer = el('select', { id: 'season-prayer' }, ...prayers.map(p => el('option', { value: p }, p)));
-	const from = el('input', { type: 'date', id: 'season-from', required: true });
-	const to = el('input', { type: 'date', id: 'season-to', required: true });
-	const time = el('input', { type: 'time', id: 'season-time', required: true });
-	const yearly = el('input', { type: 'checkbox', id: 'season-yearly', checked: true });
-	const field = (label, input) => el('label', { for: input.id }, label, input);
-	const check = () => to.setCustomValidity(from.value && to.value && to.value < from.value ? 'The end date is before the start date.' : '');
-	from.addEventListener('change', check);
-	to.addEventListener('change', check);
-	const form = el('form', {
-		class: 'season-form',
-		onsubmit: e => {
-			e.preventDefault();
-			const day = input => (yearly.checked ? input.value.slice(5) : input.value);
-			onChange([...rules, { prayer: prayer.value, from: day(from), to: day(to), time: formatTime(parseTime(time.value)) }]);
-		},
-	}, field('Prayer', prayer), field('From', from), field('To', to), field('Iqamah', time),
-		el('label', { for: 'season-yearly', class: 'season-yearly' }, yearly, ' Every year'),
-		el('button', { type: 'submit' }, 'Add'));
-
-	app.append(el('section', { class: 'seasons' },
-		el('b', {}, 'Seasonal times'),
-		el('p', {}, 'Set an Iqamah time for part of the year. It replaces the method above on those dates.'),
-		items.length ? el('ul', {}, ...items) : el('p', {}, 'None set.'),
-		form,
-		onReset ? el('button', { type: 'button', class: 'season-reset', onclick: onReset }, 'Undo my changes') : null));
 }
 
 /** Save text as a file from the browser. */

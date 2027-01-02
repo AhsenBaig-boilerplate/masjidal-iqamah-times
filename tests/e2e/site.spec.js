@@ -38,12 +38,43 @@ test('the key counts days, and steps through them in the table', async ({ page }
 
 test('settings are kept, and go into the shared link', async ({ page }) => {
   await openAt(page, '/');
+  const settings = () => page.locator('#open-settings').click();
+  await settings();
   await page.getByLabel('Round weekly Iqamah to').selectOption('10');
   await page.reload();
+  await settings();
   await expect(page.getByLabel('Round weekly Iqamah to')).toHaveValue('10');
   await openAt(page, '/#round=15');
   await expect(page.getByText('Showing settings from a link')).toBeVisible();
+  await settings();
   await expect(page.getByLabel('Round weekly Iqamah to')).toHaveValue('15');
+});
+
+test('the settings panel changes the timetable at once, and can undo it all', async ({ page }) => {
+  await openAt(page, '/');
+  const weekOf = prayer => page.locator('tr.week-start', { has: page.locator('.date-cell', { hasText: /^3$/ }) }).first().locator('.iqamah-cell').nth(['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].indexOf(prayer));
+  await expect(weekOf('Fajr')).toHaveText('6:15 AM');
+  await page.locator('#open-settings').click();
+  await expect(page.locator('#settings')).toBeVisible();
+  expect(await page.evaluate(() => { const b = document.querySelector('.settings-body'); return b.scrollWidth <= b.clientWidth; })).toBe(true);
+  const fajr = page.getByRole('group', { name: 'Fajr' });
+  await fajr.getByRole('button', { name: '5 minutes more' }).click();
+  await expect(weekOf('Fajr')).toHaveText('6:20 AM');
+  await expect(page.locator('#settings-prayers summary')).toContainText('Fajr +25 · Dhuhr +15');
+  await expect(fajr.locator('.limits')).toBeVisible();
+  await fajr.getByRole('combobox').selectOption('fixed');
+  await expect(fajr.locator('.limits')).toBeHidden();
+  await fajr.locator('input[type="time"]').fill('06:45');
+  await fajr.locator('input[type="time"]').blur();
+  await expect(weekOf('Fajr')).toHaveText('6:45 AM');
+  await page.locator('#settings-seasons summary').click();
+  await expect(page.locator('#settings-prayers')).not.toHaveAttribute('open');
+  await page.getByRole('button', { name: 'Remove seasonal time 1, Isha' }).click();
+  await expect(page.locator('#settings-seasons summary')).toContainText('None set');
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Undo all my changes' }).click();
+  await expect(page.locator('#settings')).toBeHidden();
+  await expect(weekOf('Fajr')).toHaveText('6:15 AM');
 });
 
 test('a masjid can be set up by city, and its link works', async ({ page }) => {
@@ -82,7 +113,7 @@ test('other sources: a file works, a refused key says what to do', async ({ page
 test('an embedded timetable shows only the timetable', async ({ page }) => {
   await openAt(page, `/#at=51.5074,-0.1278&${GUEST}&view=embed`);
   await expect(today(page)).toBeVisible();
-  await expect(page.locator('.version-bar, .toolbar:visible, #app h2')).toHaveCount(0);
+  await expect(page.locator('.version-bar, .top-bar:visible, #settings')).toHaveCount(0);
 });
 
 for (const [sheet, hash] of [['a month', 'print=month&month=2027-03'], ...['banner', 'stars', 'night', 'arch', 'simple'].map(d => [`Ramadan (${d}), with six Jumuah times,`, `print=ramadan&start=2027-02-08&design=${d}&jumuah=12:15 PM,12:45 PM,1:15 PM,1:45 PM,2:15 PM,2:45 PM&jumuah2=1:15 PM,1:45 PM,2:15 PM,2:45 PM,3:15 PM`])]) {
@@ -113,7 +144,7 @@ test('a page left open moves to the next day at midnight, and on to the next mon
   await expect(page.locator('#month-select')).toHaveValue('2027-02');
 });
 
-test('a page left open picks up a changed timetable, but not while someone is typing', async ({ page }) => {
+test('a page left open picks up a changed timetable, and keeps what someone is typing', async ({ page }) => {
   let csv = CSV;
   await page.route('**/salah_timings.csv', route => route.fulfill({ contentType: 'text/csv', body: csv }));
   await openAt(page, '/');
@@ -122,11 +153,12 @@ test('a page left open picks up a changed timetable, but not while someone is ty
   await page.locator('.change-message').fill('My own words');
   csv = CSV.split('\n').map(line => (/^(2027-01-06|0?1\/0?6\/(20)?27)/.test(line) ? line.replace(/\d{1,2}:\d{2}/, '5:01') : line)).join('\n');
   expect(csv).not.toBe(CSV);
-  await page.locator('#app input[type="number"], #app input[type="text"]').first().focus();
+  expect(before).not.toContain('5:01');
+  await page.locator('#open-settings').click();
+  await page.locator('#offset-Fajr').fill('2');
   await page.clock.runFor('16:00');
-  expect(await today(page).innerText()).toBe(before);
-  await page.evaluate(() => document.activeElement.blur());
-  await page.clock.runFor('00:40');
+  await expect(page.locator('#offset-Fajr')).toHaveValue('2');
+  await expect(page.locator('#offset-Fajr')).toBeFocused();
   await expect(today(page)).toContainText('5:01');
   await expect(page.locator('.change-message')).toHaveValue('My own words');
 });
