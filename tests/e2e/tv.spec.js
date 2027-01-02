@@ -14,6 +14,8 @@ async function masjidal(page, after) {
     })) } } });
   });
 }
+/** A server whose clock agrees with the page's; the real one is at another date. */
+const rightClock = page => page.route('**/version.json*', async route => route.fulfill({ headers: { date: new Date(await page.evaluate(() => Date.now())).toUTCString() }, json: { build: 'x' } }));
 const row = (page, name) => page.locator('.row', { hasText: name });
 /** No part of the screen is cut off or runs into another. */
 const overflows = page => page.evaluate(() => [...document.querySelectorAll('#screen, .side, .times, .next, .news, .row, .row > span, .item, h1, .clock, .count')]
@@ -92,6 +94,48 @@ test('high contrast is kept in the address, and shows at once', async ({ page })
   await expect(page.locator('.row.current')).toHaveCSS('background-color', 'rgb(255, 230, 0)');
   await openAt(page, '/tv.html?again');
   await expect(page.locator('html')).not.toHaveAttribute('data-contrast');
+});
+
+test('the TV screen dims after Isha, wakes when used, and is bright before Fajr', async ({ page }) => {
+  const cover = page.locator('#night');
+  await rightClock(page);
+  await openAt(page, '/tv.html', '2027-01-06T19:29:00-08:00'); // Isha Iqamah is 6:30
+  await expect(page.locator('.count')).toBeVisible();
+  await expect(cover).toHaveCSS('opacity', '0');
+  await page.clock.runFor('01:10');
+  await expect(cover).toHaveCSS('opacity', '0.7');
+  await page.keyboard.press('ArrowDown');
+  await page.clock.runFor('00:01');
+  await expect(cover).toHaveCSS('opacity', '0');
+  await page.clock.runFor('01:05');
+  await expect(cover).toHaveCSS('opacity', '0.7');
+  await page.clock.fastForward('09:48:00');
+  await page.clock.runFor('00:02');
+  await expect(page.locator('.clock')).toContainText('5:19'); // Fajr Athan is 5:53
+  await expect(cover).toHaveCSS('opacity', '0.7');
+  await page.clock.runFor('04:30');
+  await expect(page.locator('.clock')).toContainText('5:23');
+  await expect(cover).toHaveCSS('opacity', '0');
+});
+
+test('night options are kept in the address; a wrong clock keeps the screen on', async ({ page }) => {
+  await rightClock(page);
+  await openAt(page, '/tv.html', '2027-01-06T20:10:00-08:00');
+  await expect(page.locator('.count')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('At night').selectOption('black');
+  await page.getByLabel('Minutes after Isha Iqamah').fill('90');
+  await page.keyboard.press('Tab');
+  await expect(page).toHaveURL(/night=black&night-after=90/);
+  await page.keyboard.press('Escape');
+  await page.clock.runFor('01:30');
+  await expect(page.locator('html')).toHaveAttribute('data-night', 'black');
+  await expect(page.locator('#night')).toHaveCSS('opacity', '1');
+  await page.route('**/version.json*', route => route.fulfill({ headers: { date: 'Thu, 07 Jan 2027 02:00:00 GMT' }, json: { build: 'x' } }));
+  await page.reload();
+  await expect(page.locator('.news')).toContainText('Check the time on this device');
+  await expect(page.locator('#night')).toHaveCSS('opacity', '0');
 });
 
 for (const [name, width, height] of [['1080p', 1920, 1080], ['720p', 1280, 720], ['upright', 1080, 1920], ['4:3', 1024, 768]]) {

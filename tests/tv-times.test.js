@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countdown, dayTimes, eventsOf, hijriLabel, instantOf, iqamahChange, nextEvent, timeInZone } from '../src/tv-times.js';
+import { countdown, dayTimes, drift, eventsOf, hijriLabel, instantOf, iqamahChange, isNight, nextEvent, timeInZone } from '../src/tv-times.js';
 
 const LA = 'America/Los_Angeles';
 const athan = { Fajr: 352, Sunrise: 429, Dhuhr: 721, Asr: 876, Maghrib: 894, Isha: 970 };
@@ -75,6 +75,41 @@ test('a daily Iqamah that stands still for a day is not announced, across a whol
   }
   assert.ok(seen.size > 30);
   assert.ok(seen.has('2027-03-28'), 'the week clocks change');
+});
+
+test('night runs from after Isha Iqamah to before the next Fajr, also past midnight', () => {
+  const on = (dates, date, minutes, more = {}, zone = LA, iqamah = {}) => isNight(dates.map(d => dayTimes(d, { entry: entry(iqamah) })), instantOf(date, minutes, zone), zone, { after: 60, before: 30, ...more });
+  const dates = ['2027-01-05', '2027-01-06', '2027-01-07'];
+  // Isha Iqamah is 4:30 PM (990) and Fajr 5:52 AM (352) here
+  assert.deepEqual([1049, 1050, 1439].map(m => on(dates, '2027-01-06', m)), [false, true, true]);
+  assert.deepEqual([0, 321, 322, 720].map(m => on(dates, '2027-01-06', m)), [true, true, false, false]);
+  assert.equal(on(dates, '2027-01-06', 1049, { after: 30 }), true);
+  assert.equal(on(dates, '2027-01-06', 330, { before: 10 }), true);
+  // Isha after midnight: not yet night at midnight
+  assert.deepEqual([30, 89, 90].map(m => on(dates, '2027-01-06', m, {}, LA, { Isha: 1470 })), [false, false, true]);
+  // No times for tomorrow, or no gap between the two
+  assert.equal(on(['2027-01-06'], '2027-01-06', 1200), false);
+  assert.equal(on(dates, '2027-01-06', 1200, { after: 900, before: 200 }), false);
+  // The night clocks change is an hour shorter, but ends at the same time
+  assert.deepEqual([321, 322].map(m => on(['2027-03-13', '2027-03-14'], '2027-03-14', m)), [true, false]);
+});
+
+test('the screen stays bright on every night of Ramadan, from the first Taraweeh, unless asked', () => {
+  const night = (date, more) => isNight([day(date), day(new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10))], instantOf(date, 1300, LA), LA, { after: 60, before: 30, ...more });
+  const first = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2027, 0, 25 + i)).toISOString().slice(0, 10)).find(d => hijriLabel(d).startsWith('Ramadan 1,'));
+  const before = n => new Date(Date.parse(first) - n * 86400000).toISOString().slice(0, 10);
+  assert.deepEqual([night(before(2)), night(before(1)), night(first)], [true, false, false]);
+  assert.equal(night(first, { ramadan: true }), true);
+  assert.equal(night(before(1), { hijri: -1 }), true, 'Ramadan a day later');
+});
+
+test('the picture moves one step at a time, evenly, over the whole day', () => {
+  const places = Array.from({ length: 1440 }, (_, m) => drift(m));
+  for (const axis of [0, 1]) {
+    assert.ok(places.every((p, i) => Math.abs(p[axis]) <= 1.0001 && Math.abs(p[axis] - places[(i + 1) % 1440][axis]) < 0.34));
+    assert.ok(Math.abs(places.reduce((sum, p) => sum + p[axis], 0)) < 0.01);
+  }
+  assert.equal(new Set(places.map(p => p.map(n => n.toFixed(2).replace('-0.00', '0.00')).join())).size, 49);
 });
 
 test('countdown and Hijri date', () => {

@@ -1,5 +1,6 @@
 // The TV screen: today's times and a countdown, for a screen left on in the masjid.
 //   tv.html#hijri=-1&jumuah=12:30 PM,1:10 PM&note=...&from=timetable&seconds=1&contrast=high
+//          &night=black&night-after=60&night-before=30&night-ramadan=1
 // Options are kept in the address, next to any settings from a link.
 const version = new URL(import.meta.url).search;
 const [
@@ -9,7 +10,7 @@ const [
   { addDays, readTimes },
   { copyText, dateLabel, el },
   { formatTime, parseTime },
-  { countdown, dayTimes, hijriLabel, iqamahChange, nextEvent, timeInZone },
+  { countdown, dayTimes, drift, hijriLabel, iqamahChange, isNight, nextEvent, timeInZone },
 ] = await Promise.all([
   import(`./dst.js${version}`),
   import(`./settings.js${version}`),
@@ -28,8 +29,17 @@ const ANNOUNCE_DAYS = 7;
 const OLD_AFTER = 45 * MINUTE; // several refreshes have failed by then
 document.title = `${masjid.name}: TV screen`;
 
+const AWAKE_FOR = MINUTE; // at night, after someone uses the screen
+const CLOCK_LIMIT = 2 * MINUTE;
+
 // --- Options ---
 const params = new URLSearchParams(location.hash.slice(1));
+const NIGHT = { after: [60, 0, 240], before: [30, 0, 180] }; // minutes: standard, least, most
+const nightMinutes = name => {
+  const [standard, least, most] = NIGHT[name];
+  const text = params.get(`night-${name}`) ?? '';
+  return /^\d{1,3}$/.test(text) && Number(text) >= least && Number(text) <= most ? Number(text) : standard;
+};
 const options = {
   hijri: /^-?[0-2]$/.test(params.get('hijri')) ? Number(params.get('hijri')) : 0,
   jumuah: (params.get('jumuah') ?? masjid.jumuah ?? '').slice(0, CONTACT.jumuah),
@@ -37,6 +47,10 @@ const options = {
   from: params.get('from') === 'timetable' ? 'timetable' : 'masjidal',
   seconds: params.get('seconds') === '1',
   contrast: params.get('contrast') === 'high' ? 'high' : '',
+  night: ['black', 'off'].includes(params.get('night')) ? params.get('night') : 'dim',
+  after: nightMinutes('after'),
+  before: nightMinutes('before'),
+  ramadan: params.get('night-ramadan') === '1',
 };
 function address(shownTheme = /[#&?]theme=/.test(location.href) && theme) {
   const all = new URLSearchParams(fromLink ? settingsLink() : '');
@@ -46,6 +60,11 @@ function address(shownTheme = /[#&?]theme=/.test(location.href) && theme) {
   if (options.from === 'timetable' && masjid.key) all.set('from', options.from);
   if (options.seconds) all.set('seconds', 1);
   if (options.contrast) all.set('contrast', options.contrast);
+  if (options.night !== 'dim') all.set('night', options.night);
+  if (options.night !== 'off') {
+    for (const name of ['after', 'before']) if (options[name] !== NIGHT[name][0]) all.set(`night-${name}`, options[name]);
+    if (options.ramadan) all.set('night-ramadan', 1);
+  }
   if (shownTheme) all.set('theme', shownTheme);
   return `${location.pathname}${all.size ? `#${all}` : ''}`;
 }
@@ -97,7 +116,9 @@ async function checkClock() {
     const sent = Date.now();
     const res = await fetch(`./version.json?clock=${sent}`, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
     const server = Date.parse(res.headers.get('date'));
-    if (Number.isFinite(server)) clockOff = (sent + Date.now()) / 2 - server;
+    const answered = Date.now();
+    // A long gap means the device slept or its clock was set meanwhile, so this says nothing
+    if (Number.isFinite(server) && Math.abs(answered - sent) < 15000) clockOff = (sent + answered) / 2 - server;
   } catch { /* offline: keep what was found before */ }
 }
 
@@ -110,6 +131,7 @@ const time = minutes => {
   return [clock, el('small', {}, half)];
 };
 const screen = document.getElementById('screen');
+const panel = document.getElementById('options');
 const clock = el('p', { class: 'clock' });
 const dates = el('p', { class: 'dates' });
 const next = el('section', { class: 'next' });
@@ -162,7 +184,7 @@ function drawNews(today, now) {
     items.push(['change', longDate(shift.date), `Clocks go ${shift.minutes > 0 ? 'forward' : 'back'} ${Math.abs(shift.minutes) === 60 ? '1 hour' : `${Math.abs(shift.minutes)} minutes`}`]);
   }
   if (options.note) items.push(['note', '', options.note]);
-  if (Math.abs(clockOff) > 2 * MINUTE) items.push(['warning', 'Check the time on this device', `Its clock is ${howLong(Math.abs(clockOff))} ${clockOff > 0 ? 'fast' : 'slow'}`]);
+  if (Math.abs(clockOff) > CLOCK_LIMIT) items.push(['warning', 'Check the time on this device', `Its clock is ${howLong(Math.abs(clockOff))} ${clockOff > 0 ? 'fast' : 'slow'}`]);
   if (readAt && now - readAt > OLD_AFTER) {
     const read = timeInZone(readAt, masjid.timeZone);
     items.push(['warning', 'No connection', `Times last read ${read.date === today ? 'today' : longDate(read.date)} at ${formatTime(read.hour * 60 + read.minute)}`]);
@@ -172,14 +194,18 @@ function drawNews(today, now) {
 }
 
 let event = null;
+let night = false;
+let usedAt = -Infinity; // when someone last touched the screen
 /** The parts that change by the minute or with the times. */
 function drawMinute(now, at) {
   replace(dates, `${at.date}${options.hijri}`, longDate(at.date), el('br'), hijriLabel(at.date, options.hijri));
-  // A few pixels' drift keeps the picture from burning into the screen
-  screen.style.translate = `${(at.minute % 5) - 2}px ${(Math.floor(at.minute / 5) % 5) - 2}px`;
+  // Moving the picture within its margins keeps it from burning into the screen
+  screen.style.translate = drift(at.hour * 60 + at.minute).map(n => `calc(var(--u) * ${(n * 1.5).toFixed(2)})`).join(' ');
   // Yesterday's Isha can be after midnight, and the day ends with tomorrow's Fajr
   const days = [-1, 0, 1].map(n => dayOf(addDays(at.date, n))).filter(Boolean);
   event = dayOf(at.date) ? nextEvent(days, now, masjid.timeZone) : null;
+  // With a wrong clock the screen could go dark at any time, and hide the warning about it
+  night = options.night !== 'off' && Math.abs(clockOff) <= CLOCK_LIMIT && isNight(days, now, masjid.timeZone, options);
   drawNews(at.date, now);
   const shown = days.find(d => d.date === event?.date);
   if (!shown) {
@@ -207,6 +233,8 @@ function draw() {
     drawn = minute;
     drawMinute(now, at);
   }
+  const dark = night && panel.hidden && now - usedAt > AWAKE_FOR ? options.night : '';
+  if (document.documentElement.dataset.night !== dark) document.documentElement.dataset.night = dark;
   if (event && !event.now) next.querySelector('.count').textContent = countdown(event.at - now);
 }
 /** Work everything out again, after the times or options changed. */
@@ -216,7 +244,6 @@ function redraw() {
 }
 
 // --- Options panel: shown by moving the pointer, touching the screen or pressing a key ---
-const panel = document.getElementById('options');
 const openButton = document.getElementById('open-options');
 const set = (name, value) => { options[name] = value; history.replaceState(null, '', address()); redraw(); };
 function option(id, label, input, apply) {
@@ -228,6 +255,11 @@ const pick = (id, choices, value) => {
   select.value = String(value);
   return select;
 };
+const nightField = (name, label) => {
+  const [, min, max] = NIGHT[name];
+  return option(`tv-night-${name}`, label, el('input', { id: `tv-night-${name}`, type: 'number', min, max, step: 1, required: true, value: options[name] }),
+    i => { if (i.reportValidity()) set(name, Number(i.value)); });
+};
 const jumuahInput = el('input', { id: 'tv-jumuah', maxlength: CONTACT.jumuah, placeholder: masjid.key ? 'From Masjidal' : '12:30 PM, 1:10 PM', value: options.jumuah });
 document.getElementById('option-fields').append(...[
   option('tv-hijri', 'Hijri date', pick('tv-hijri', [[-2, '2 days earlier'], [-1, '1 day earlier'], [0, 'As calculated'], [1, '1 day later'], [2, '2 days later']], options.hijri), i => set('hijri', Number(i.value))),
@@ -238,8 +270,16 @@ document.getElementById('option-fields').append(...[
   masjid.key ? option('tv-from', word('Iqamah'), pick('tv-from', [['masjidal', 'From Masjidal'], ['timetable', 'From this timetable']], options.from), i => set('from', i.value)) : null,
   option('tv-note', 'Message', el('input', { id: 'tv-note', maxlength: 200, value: options.note, placeholder: 'Please silence your phone' }), i => set('note', i.value.trim())),
   option('tv-seconds', 'Clock', pick('tv-seconds', [['', 'Hours and minutes'], ['1', 'With seconds']], options.seconds ? '1' : ''), i => set('seconds', i.value === '1')),
+  option('tv-night', 'At night', pick('tv-night', [['dim', 'Dim the screen'], ['black', 'Black screen'], ['off', 'Stay bright']], options.night), i => { set('night', i.value); showNight(); }),
+  nightField('after', `Minutes after ${word('Isha')} ${word('Iqamah')}`),
+  nightField('before', `Until minutes before ${word('Fajr')} ${word('Athan')}`),
+  option('tv-night-ramadan', 'Nights of Ramadan', pick('tv-night-ramadan', [['', 'Stay bright'], ['1', 'Like other nights']], options.ramadan ? '1' : ''), i => set('ramadan', i.value === '1')),
   option('tv-contrast', 'Colors', pick('tv-contrast', [['', 'Light or dark'], ['high', 'High contrast']], options.contrast), i => { set('contrast', i.value); showContrast(); }),
 ].filter(Boolean));
+function showNight() {
+  for (const id of ['tv-night-after', 'tv-night-before', 'tv-night-ramadan']) document.getElementById(id).parentElement.hidden = options.night === 'off';
+}
+showNight();
 function showContrast() {
   document.documentElement.toggleAttribute('data-contrast', Boolean(options.contrast));
   if (options.contrast) document.documentElement.dataset.contrast = options.contrast;
@@ -266,6 +306,7 @@ for (const type of ['pointermove', 'pointerdown', 'keydown']) {
   addEventListener(type, e => {
     if (e.key === 'Escape' && !panel.hidden) toggleOptions(false);
     document.documentElement.classList.add('awake');
+    usedAt = Date.now();
     if (type === 'keydown' && panel.hidden && document.activeElement === document.body) {
       e.preventDefault(); // the first press only shows the button; otherwise OK on a TV remote would press it too
       openButton.focus();
