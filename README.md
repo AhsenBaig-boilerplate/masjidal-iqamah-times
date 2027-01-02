@@ -93,10 +93,13 @@ Iqamah on it comes from Masjidal, so enter the times there; nothing is filled in
 | `note` | Message at the bottom | |
 | `from=timetable` | Our Iqamah, instead of the one on Masjidal | |
 | `seconds=1` | Clock with seconds | |
+| `contrast=high` | White and yellow on black, for a bright room or low vision | |
 
 **Iqamah is the one published on Masjidal**, so the screen matches the Masjidal app. Our own is shown where Masjidal has none, or has one before Athan. New times are announced up to 7 days ahead, except for prayers that move with Athan every day.
 
 The screen reads the times every 10 minutes, updates itself, asks the browser to keep the display on and moves the picture by a few pixels to avoid burn-in. It warns when the device's clock is more than 2 minutes off, or when times could not be read for 45 minutes.
+
+Nothing on the site is told by color alone, and `tests/contrast.test.js` checks the colors as people with each kind of color blindness see them. Keep both when changing colors.
 
 ## Without a connection
 `sw.js` keeps a copy of the pages and code of the version in use. Pages always come from the network when there is one. `src/data.js` keeps the last timetable and Masjidal times that were read on the device, and each page says when it is using them.

@@ -61,10 +61,14 @@ test('the TV screen counts down to each Jumuah in turn', async ({ page }) => {
 
 test('TV options are kept in the address, and stay out of the way', async ({ page }) => {
   await openAt(page, '/tv.html');
+  await expect(page.locator('.count')).toBeVisible(); // ready for keys
   await expect(page.locator('.version-bar')).toBeHidden();
   await page.keyboard.press('Enter');
+  await expect(page.locator('#open-options')).toBeFocused();
+  await expect(page.locator('#options')).toBeHidden();
   await page.keyboard.press('Enter');
   await expect(page.locator('#options')).toBeVisible();
+  await expect(page.locator('#full-screen')).toBeFocused();
   await expect(page.locator('#options .version-bar')).toContainText('Version');
   await page.getByLabel('Jumuah').fill('1:30 PM');
   await page.getByLabel('Message').fill('Welcome');
@@ -74,6 +78,20 @@ test('TV options are kept in the address, and stay out of the way', async ({ pag
   await page.keyboard.press('Escape');
   await expect(page.locator('#options')).toBeHidden();
   await expect(page.locator('.news')).toContainText('1:30 PM');
+});
+
+test('high contrast is kept in the address, and shows at once', async ({ page }) => {
+  await openAt(page, '/tv.html');
+  await expect(page.locator('.count')).toBeVisible(); // ready for keys
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Colors').selectOption('high');
+  await expect(page).toHaveURL(/contrast=high/);
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await page.reload();
+  await expect(page.locator('.row.current')).toHaveCSS('background-color', 'rgb(255, 230, 0)');
+  await openAt(page, '/tv.html?again');
+  await expect(page.locator('html')).not.toHaveAttribute('data-contrast');
 });
 
 for (const [name, width, height] of [['1080p', 1920, 1080], ['720p', 1280, 720], ['upright', 1080, 1920], ['4:3', 1024, 768]]) {
