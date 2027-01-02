@@ -20,9 +20,13 @@ function contrast(a, b, vision) {
 
 /** The colors of a theme: the first block for its selector, over those of :root. */
 function colors(file, selector) {
-  const css = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-  const block = name => Object.fromEntries([...css.slice(css.indexOf(`${name} {`)).split('}')[0].matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map(m => [m[1], m[2]]));
-  return { ...block(':root'), ...(selector ? block(selector) : {}), white: '#ffffff', black: '#000000' };
+  return { ...ownColors(file, ':root'), ...(selector ? ownColors(file, selector) : {}), white: '#ffffff', black: '#000000' };
+}
+function ownColors(file, selector) {
+  const css = `\n${readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')}`;
+  const block = css.slice(css.indexOf(`\n${selector} {`)).split('}')[0];
+  const long = hex => (hex.length === 4 ? `#${[...hex.slice(1)].map(c => c + c).join('')}` : hex);
+  return Object.fromEntries([...block.matchAll(/--([\w-]+): (#[0-9a-f]{3}(?:[0-9a-f]{3})?);/g)].map(m => [m[1], long(m[2])]));
 }
 function check(name, theme, pairs, least) {
   for (const [front, back] of pairs) {
@@ -42,6 +46,19 @@ test('the TV screen can be read with every kind of color vision', () => {
     check(`TV, ${name}`, theme, [['gold', 'panel']], 3); // outline of the next prayer
   }
   check('TV, high', colors('tv.css', '[data-contrast="high"]'), [['black', 'gold']], 7);
+});
+
+test('Ramadan rows can be read in every design, and Friday stands out from the others', () => {
+  const base = colors('print.css', '.sheet');
+  const found = { usual: base, ...Object.fromEntries(['banner', 'stars', 'night', 'arch'].map(d => [d, { ...base, ...ownColors('print.css', `.${d}`) }])), bw: { ...base, ...ownColors('print.css', '.sheet.bw') } };
+  for (const [name, theme] of Object.entries(found)) {
+    check(`Ramadan, ${name}`, theme, [['ink', 'stripe'], ['soft', 'stripe'], ['ink', 'friday-row'], ['fast-text', 'fast'], ['fast-text', 'stripe-fast'], ['fast-text', 'friday-fast']], 4.5);
+    for (const vision of Object.keys(VISION)) {
+      const [friday, stripe] = ['friday-row', 'stripe'].map(c => contrast(theme[c], '#ffffff', vision));
+      assert.ok(stripe > 1.1 && stripe < 1.25, `${name}: stripe ${stripe.toFixed(2)} should be visible but soft`);
+      assert.ok(friday > 1.3, `${name}: Friday ${friday.toFixed(2)} should stand out with ${vision} vision`);
+    }
+  }
 });
 
 test('the timetable can be read with every kind of color vision', () => {
