@@ -1,0 +1,98 @@
+import { CSV, GUEST, KEY, expect, openAt, test } from './fixtures.js';
+
+const today = page => page.locator('.today-row').first();
+const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+test('our timetable opens on today and fits the screen', async ({ page }) => {
+  await openAt(page, '/');
+  await expect(today(page)).toContainText('6');
+  await expect(today(page)).toContainText('Wed');
+  await expect(page.locator('#next-change')).toContainText('January 10, 2027');
+  await expect(page.locator('#clock-change')).toContainText('March 14, 2027');
+  expect(await fits(page)).toBe(true);
+});
+
+test('settings are kept, and go into the shared link', async ({ page }) => {
+  await openAt(page, '/');
+  await page.getByLabel('Round weekly Iqamah to').selectOption('10');
+  await page.reload();
+  await expect(page.getByLabel('Round weekly Iqamah to')).toHaveValue('10');
+  await openAt(page, '/#round=15');
+  await expect(page.getByText('Showing settings from a link')).toBeVisible();
+  await expect(page.getByLabel('Round weekly Iqamah to')).toHaveValue('15');
+});
+
+test('a masjid can be set up by city, and its link works', async ({ page }) => {
+  await openAt(page, '/setup.html');
+  await page.getByLabel('Your location').check();
+  await page.getByLabel('Find your city').fill('Lahore');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: 'Lahore, Punjab, Pakistan' }).click();
+  await expect(page.getByLabel('Calculation method')).toHaveValue('Karachi');
+  await page.getByLabel('Masjid name').fill('Masjid Noor');
+  await page.getByRole('button', { name: 'Create my link' }).click();
+  await expect(page.getByText('Athan today: Fajr 5:3')).toBeVisible();
+  expect(await fits(page)).toBe(true);
+  await page.getByRole('link', { name: 'Open the timetable' }).click();
+  await expect(page.getByRole('heading', { name: 'Masjid Noor' })).toBeVisible();
+  await expect(today(page)).toContainText('Thu'); // already tomorrow in Lahore
+});
+
+test('other sources: a file works, a refused key says what to do', async ({ page }) => {
+  await openAt(page, `/#csv=https://files.example/times.csv&name=File&tz=America/Los_Angeles`);
+  await expect(today(page)).toContainText('Wed');
+  await openAt(page, `/?again#key=${KEY}&${GUEST}`);
+  await expect(page.getByText('Masjidal did not accept this key')).toBeVisible();
+});
+
+test('an embedded timetable shows only the timetable', async ({ page }) => {
+  await openAt(page, `/#at=51.5074,-0.1278&${GUEST}&view=embed`);
+  await expect(today(page)).toBeVisible();
+  await expect(page.locator('.version-bar, .toolbar:visible, #app h2')).toHaveCount(0);
+});
+
+for (const [sheet, hash] of [['a month', 'print=month&month=2027-03'], ['Ramadan', 'print=ramadan&start=2027-02-08&design=night']]) {
+  test(`${sheet} prints on one page`, async ({ page }) => {
+    await openAt(page, `/print.html#${hash}`);
+    await expect(page.locator('.sheet tbody tr').nth(28)).toBeVisible();
+    for (const format of ['Letter', 'A4']) {
+      const pdf = (await page.pdf({ format, preferCSSPageSize: false })).toString('latin1');
+      expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
+    }
+  });
+}
+
+test('every page follows dark mode', async ({ page }) => {
+  for (const path of ['/#theme=dark', '/setup.html#theme=dark', '/print.html#theme=dark']) {
+    await openAt(page, path);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('.version-bar')).toBeVisible();
+  }
+});
+
+test('a page left open moves to the next day at midnight, and on to the next month', async ({ page }) => {
+  await openAt(page, '/', '2027-01-31T23:58:00-08:00');
+  await expect(today(page)).toContainText('Sun');
+  await expect(page.locator('#month-select')).toHaveValue('2027-01');
+  await page.clock.runFor('03:00');
+  await expect(today(page)).toContainText('Mon');
+  await expect(page.locator('#month-select')).toHaveValue('2027-02');
+});
+
+test('a page left open picks up a changed timetable, but not while someone is typing', async ({ page }) => {
+  let csv = CSV;
+  await page.route('**/salah_timings.csv', route => route.fulfill({ contentType: 'text/csv', body: csv }));
+  await openAt(page, '/');
+  await expect(today(page)).toBeVisible();
+  const before = await today(page).innerText();
+  await page.locator('.change-message').fill('My own words');
+  csv = CSV.split('\n').map(line => (/^(2027-01-06|0?1\/0?6\/(20)?27)/.test(line) ? line.replace(/\d{1,2}:\d{2}/, '5:01') : line)).join('\n');
+  expect(csv).not.toBe(CSV);
+  await page.locator('#app input[type="number"], #app input[type="text"]').first().focus();
+  await page.clock.runFor('16:00');
+  expect(await today(page).innerText()).toBe(before);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.clock.runFor('00:40');
+  await expect(today(page)).toContainText('5:01');
+  await expect(page.locator('.change-message')).toHaveValue('My own words');
+});

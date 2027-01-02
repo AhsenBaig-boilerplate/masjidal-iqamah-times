@@ -13,3 +13,10 @@ updates:
           - "*"
     commit-message:
       prefix: "ci"
+  - package-ecosystem: npm # browser tests only; the site has no packages
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: America/Los_Angeles
+    commit-message:
+      prefix: "test"

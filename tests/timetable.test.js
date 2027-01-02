@@ -184,7 +184,7 @@ test('each page preloads exactly the modules it imports', () => {
     };
     visit(/\.\/src\/([\w-]+)\.js\?v=' \+ window/.exec(html)[1]);
     assert.deepEqual(listed, [...found].sort(), page);
-    assert.ok(html.includes("version = 'dev';") && html.includes('.css?v=dev"'), `deploy.yml stamps these in ${page}`);
+    assert.ok(html.includes("version = 'dev';") && html.includes('.css?v=dev"'), `build-site.js stamps these in ${page}`);
     found.forEach(name => used.add(name));
   }
   assert.deepEqual([...used].sort(), readdirSync(new URL('../src/', import.meta.url)).map(f => f.replace(/\.js$/, '')).sort());

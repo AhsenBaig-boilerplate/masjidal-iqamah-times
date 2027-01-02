@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="version" content="dev">
   <title>Printable Iqamah times</title>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Playfair+Display:wght@700&family=Amiri:wght@400;700&display=swap">
@@ -13,7 +14,7 @@
     (function () {
       var version = 'dev';
       if (version === 'dev') version += Date.now(); // running locally: never cache
-      ['calculate', 'data', 'dst', 'live', 'masjid-config', 'print', 'print-art', 'printable', 'settings', 'theme', 'timetable-calc', 'timetable-layout', 'timetable-utils'].forEach(function (name) {
+      ['calculate', 'data', 'dst', 'live', 'masjid-config', 'print', 'print-art', 'printable', 'settings', 'theme', 'timetable-calc', 'timetable-layout', 'timetable-utils', 'version'].forEach(function (name) {
         var link = document.createElement('link');
         link.rel = 'modulepreload';
         link.href = './src/' + name + '.js?v=' + version;

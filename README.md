@@ -1,6 +1,6 @@
 # Athan & Iqamah Timetable
 
-A static, browser-based timetable for adjusting Iqamah times. No build step and nothing to install.
+A static, browser-based timetable for adjusting Iqamah times. The site has no packages and its source runs as it is.
 
 ## Features
 - Responsive, accessible timetable UI
@@ -14,6 +14,7 @@ A static, browser-based timetable for adjusting Iqamah times. No build step and 
 - Printable month and Ramadan schedule
 - Message announcing the next Iqamah change, ready to share
 - Settings in a link, so any masjid, on Masjidal or not, can use the site or embed it
+- Updates itself while left open, with a version picker and release notes
 - CSV upload and dynamic table rendering
 - Modern, maintainable code structure
 
@@ -21,6 +22,9 @@ A static, browser-based timetable for adjusting Iqamah times. No build step and 
 1. Serve the folder and open it in your browser
 2. All logic is in `/src/app.js` and related modules
 3. Run the tests with `npm test` (Node 22 or later, nothing to install)
+4. Run the browser tests with `npm ci`, `npx playwright install chromium`, then `npm run test:browser`. Masjidal and other services are stand-ins there
+
+`npm start` builds the site as it is deployed, with its versions, and serves it on http://localhost:8080.
 
 ES modules do not load from `file://`, so use a local server such as `python3 -m http.server`.
 
@@ -81,8 +85,17 @@ When clocks change, the timetable has a heading at that date, and printed sheets
 
 Every page has a light, dark and system theme, remembered on the device (`src/theme.js`). The Masjidal cards follow it through the `dark` class in their own markup; if Masjidal changes that, they go back to the setting in Masjidal. Printed sheets are always light.
 
+## Versions and releases
+To release, change the number in `VERSION` and add a `## 1.2.0 (May 1, 2027)` section to `CHANGELOG.md` in a pull request. When it is merged, Deploy tags that commit as `v1.2.0`. Changes merged without a new number are live at once too; list them under `## Unreleased`.
+
+The site is always the latest `main`. `scripts/build-site.js` also publishes every release, up to the last 20, under `/v/<version>/` for the version picker. **Releases keep their own code but never their own times**: each deploy gives them today's `salah_timings.csv`, Masjidal copy and `src/masjid-config.js`. A release that needs a setting `masjid-config.js` no longer has is left out, with a warning in the Deploy log, so add settings there rather than renaming them.
+
+An open page checks for a new version every 5 minutes. It moves to it by itself when nobody has used it for 2 minutes and nothing typed would be lost, and otherwise offers a button. It reads the times again every 15 minutes and moves to the next day at midnight. Earlier versions never update themselves.
+
+To undo a release for everyone, run the Rollback workflow.
+
 ## Masjidal times
-When the page opens, this month and the next are read live from the data service behind Masjidal's own widget (`src/live.js`), so a refresh always shows the latest. The service is not fully documented, so if it cannot be read, the daily copy below is shown instead.
+When the page opens, this month and the next are read live from the data service behind Masjidal's own widget (`src/live.js`), and again every 15 minutes, so an open page stays current. The service is not fully documented, so if it cannot be read, the daily copy below is shown instead.
 
 The Deploy workflow publishes a copy as `masjidal_iqamah.json`, on every deploy and once a day. It reads this month and the next with the website key, and later months from Masjidal's older public page, which goes by masjid ID. If neither can be read, the last good copy stays live and the site shows how old it is. The masjid ID and time zone are in `src/masjid-config.js`.
 

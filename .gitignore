@@ -12,7 +12,7 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# Dependencies (if npm is ever added)
+# Dependencies, for the browser tests only
 node_modules/
 
 # Environment
@@ -20,6 +20,8 @@ node_modules/
 .env.*
 !.env.example
 
-# Build output (if a build step is ever added)
+# Built site and test reports
+test-results/
+playwright-report/
 dist/
 build/

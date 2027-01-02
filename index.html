@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="version" content="dev">
   <title>Athan & Iqamah Timings Adjuster</title>
   <link rel="stylesheet" href="./style.css?v=dev">
   <script>
@@ -11,7 +12,7 @@
     (function () {
       var version = 'dev';
       if (version === 'dev') version += Date.now(); // running locally: never cache
-      ['app', 'calculate', 'data', 'dst', 'live', 'masjid-config', 'message', 'published', 'settings', 'theme', 'timetable-calc', 'timetable-layout', 'timetable-utils'].forEach(function (name) {
+      ['app', 'calculate', 'data', 'dst', 'live', 'masjid-config', 'message', 'published', 'settings', 'theme', 'timetable-calc', 'timetable-layout', 'timetable-utils', 'version'].forEach(function (name) {
         var link = document.createElement('link');
         link.rel = 'modulepreload';
         link.href = './src/' + name + '.js?v=' + version;

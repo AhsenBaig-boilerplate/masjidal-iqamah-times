@@ -25,6 +25,7 @@ const [
   import(`./data.js${version}`),
   import(`./timetable-layout.js${version}`),
   import(`./theme.js${version}`),
+  import(`./version.js${version}`),
 ]);
 
 const embedded = pageView === 'embed';
@@ -75,7 +76,7 @@ const columnOrders = {
 const columnOrder = embedded ? ['Athan', 'Iqamah'] : columnOrders[store.get('selectedColumnOrder')] ?? columnOrders['athan-offset-raw-iqamah'];
 
 // --- Timetable source ---
-const [published, savedMasjidal] = await Promise.all([loadPublished(), loadDailyCopy()]);
+let [published, savedMasjidal] = await Promise.all([loadPublished(), loadDailyCopy()]);
 let masjidal = savedMasjidal;
 let upload = loadUpload();
 let uploadError = null;
@@ -152,10 +153,10 @@ async function refreshFromMasjidal() {
     masjidalProblem = null;
   } catch (e) {
     console.warn('Live Masjidal times could not be read.', e);
-    if (!masjid.guest) return;
+    if (!masjid.guest || published.rows.length) return; // times already on show stay
     masjidalProblem = masjidalError(e);
   }
-  if (masjid.guest) render();
+  if (masjid.guest) renderInPlace();
   else {
     redrawSection();
     renderChange();
@@ -357,8 +358,12 @@ function renderControls(app, source, today) {
         masjid.guest ? 'Edit setup or embed' : 'Use this for another masjid'))));
 }
 
+let shownDay = null;
 function render() {
   const today = masjidToday();
+  // On a new day, a view that was on this month moves along with it
+  if (shownDay && shownDay !== today && selectedMonth === monthKey(shownDay)) selectedMonth = null;
+  shownDay = today;
   const source = usingUpload() ? upload : published;
   const app = document.getElementById('app');
   if (embedded) app.replaceChildren(...sourceNotices(source, today));
@@ -377,5 +382,43 @@ function render() {
   renderSection(currentSchedule, today);
 }
 
+/** Render again where the page is, keeping the focus and, on the same day, the place in the table. */
+function renderInPlace() {
+  const focused = document.activeElement?.id;
+  const sameDay = shownDay === masjidToday();
+  const { scrollLeft = 0, scrollTop = 0 } = section.querySelector('.table-container') ?? {};
+  render();
+  if (sameDay) section.querySelector('.table-container')?.scrollTo(scrollLeft, scrollTop);
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+}
+
+// --- Staying current while the page is left open, as on a screen in the masjid ---
+const REFRESH_EVERY = 15 * 60 * 1000;
+let refreshedAt = Date.now();
+// Rendering replaces the settings, so wait until nobody is typing in them
+const typing = () => document.activeElement?.matches('#app input:not([type="checkbox"]), #app select');
+
+async function stayCurrent() {
+  if (document.visibilityState === 'hidden' || typing()) return;
+  const newDay = masjidToday() !== shownDay;
+  if (newDay) renderInPlace(); // at once, without waiting for the network
+  if (!newDay && Date.now() - refreshedAt < REFRESH_EVERY) return;
+  refreshedAt = Date.now();
+  if (!(masjid.guest && masjid.key)) { // those times all come from Masjidal
+    const [latest, copy] = await Promise.all([loadPublished(), loadDailyCopy()]);
+    if (copy && (!masjidal || copy.fetchedAt > masjidal.fetchedAt)) masjidal = copy;
+    const changed = latest.rows.length && JSON.stringify(latest.rows) !== JSON.stringify(published.rows);
+    if (changed && typing()) refreshedAt = 0; // started typing meanwhile: try again soon
+    else if (changed) {
+      published = latest;
+      renderInPlace();
+    }
+  }
+  await refreshFromMasjidal();
+}
+
 render();
 refreshFromMasjidal();
+setInterval(stayCurrent, 20 * 1000);
+document.addEventListener('visibilitychange', stayCurrent);
+window.addEventListener('online', () => { refreshedAt = 0; stayCurrent(); });

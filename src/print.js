@@ -22,6 +22,7 @@ const [
   import(`./timetable-layout.js${version}`),
   import(`./timetable-utils.js${version}`),
   import(`./theme.js${version}`),
+  import(`./version.js${version}`),
 ]);
 
 const today = masjidToday();

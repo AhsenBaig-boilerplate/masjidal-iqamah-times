@@ -1113,3 +1113,53 @@ input[type="number"]:focus {
     padding: 4px;
   }
 }
+
+/* --- Version and updates, on every page (print.css has the same) --- */
+.version-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.version-bar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.version-notes {
+  box-sizing: border-box;
+  max-width: 860px;
+  margin: 0 auto 24px;
+  padding: 4px 20px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.version-notes h3 {
+  margin: 16px 0 4px;
+  font-size: 1rem;
+}
+.version-notes li {
+  margin: 4px 0;
+}
+.pinned-bar {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 12px;
+}
+.update-bar {
+  position: fixed;
+  z-index: 50;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.update-bar .notice {
+  margin: 0;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
+}
