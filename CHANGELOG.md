@@ -1,0 +1,17 @@
+# Changelog
+
+What people will notice, newest first. The site shows this under "What's new". Each version stays available in the version picker.
+
+Use a **major** version when saved links or settings would stop working, **minor** for new features and **patch** for fixes.
+
+## 1.0.0 (January 1, 2027)
+
+- **Updates by itself:** a page left open picks up new versions, reads the latest times every 15 minutes and moves to the next day at midnight.
+- **Choose a version:** go back to an earlier version at the bottom of the page. Its prayer times are always today's.
+- **Any masjid, any service:** set up a page from a Masjidal key, a location or your own timetable file, then share the link or embed it.
+- **Iqamah by rule:** weekly times rounded to 5 minutes, daily offsets, fixed times and seasonal times.
+- **Checked against Masjidal:** live comparison, with a warning when Iqamah is before Athan or differs.
+- **Printable schedules:** any month, and Ramadan in five designs, in color or black and white.
+- **Daylight saving time:** the next change is shown ahead of time and marked in every schedule.
+- **Message to share:** the next Iqamah change, ready to copy.
+- **Dark mode** on every page.

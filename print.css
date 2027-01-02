@@ -55,6 +55,27 @@ button, input, select { font: inherit; }
 .notice-warning { background: var(--warning); }
 .notice-error { background: var(--error); }
 
+/* --- Version and updates, as in style.css --- */
+.version-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; padding: 16px; font-size: 0.875rem; }
+.version-bar label { display: flex; align-items: center; gap: 8px; }
+.version-bar button, .version-bar select, .pinned-bar button, .update-bar button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--control);
+  color: var(--page-text);
+}
+.pinned-bar button, .update-bar button { margin-left: 8px; }
+.version-notes { max-width: 216mm; margin: 0 auto 24px; padding: 0 16px; }
+.version-notes h3 { margin: 16px 0 4px; font-size: 1rem; }
+.pinned-bar { max-width: 216mm; margin: 0 auto; padding: 12px 16px 0; }
+.update-bar { position: fixed; z-index: 50; right: 12px; bottom: 12px; left: 12px; max-width: 480px; margin: 0 auto; }
+.update-bar .notice { box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); }
+@media print {
+  .version-bar, .version-notes, .pinned-bar, .update-bar { display: none !important; }
+}
+
 /* --- Sheets: measured in mm and pt, so the page on screen is what comes out of the printer --- */
 #sheet { max-width: 216mm; margin: 0 auto 32px; overflow-x: auto; }
 .sheet {

@@ -23,3 +23,21 @@ jobs:
 
       - name: Check that live Masjidal times can be read from the site
         run: node scripts/check-live.js
+
+  # The built site in a real browser, with stand-ins for Masjidal and other services
+  browser-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # builds every release, as Deploy does
+          persist-credentials: false
+
+      - name: Install the browser tests
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+
+      - name: Build the site and test it
+        run: npm run test:browser

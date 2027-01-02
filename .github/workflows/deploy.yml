@@ -21,7 +21,34 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  # A new number in VERSION makes a release: the commit gets a tag, and stays in the site's version picker
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Tag a new version
+        continue-on-error: true # the site then deploys without the new release in its picker
+        run: |
+          tag="v$(cat VERSION)"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag is already released."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "Release $tag"
+          git push origin "$tag"
+
   build:
+    needs: release
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     outputs:
       report: ${{ steps.check.outputs.report }}
@@ -30,33 +57,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          fetch-depth: 0 # every release is published again, with today's times
+          persist-credentials: false
 
-      - name: Build staging directory
+      # Iqamah times published on Masjidal. If they cannot be read, keep the ones already live.
+      - name: Read the Masjidal times
         run: |
-          mkdir -p staging
-
-          rsync -av \
-            --exclude='.git' \
-            --exclude='.github' \
-            --exclude='staging' \
-            . staging/
-
-          # Iqamah times published on Masjidal. If they cannot be read, keep the ones already live.
           curl -fsS --max-time 20 -o /tmp/previous.json https://masjidal-iqamah-times.ahsenbaig.dev/masjidal_iqamah.json || true
-          node scripts/fetch-masjidal.js staging/masjidal_iqamah.json /tmp/previous.json
+          node scripts/fetch-masjidal.js /tmp/masjidal_iqamah.json /tmp/previous.json
 
-          # Name each file's version after its commit, so browsers can cache it until it changes
-          sed -i "s/?v=dev/?v=$(git rev-parse --short HEAD)/; s/version = 'dev';/version = '$(git rev-parse --short HEAD)';/" staging/*.html
-
-          # CNAME for prod custom domain only
-          echo "masjidal-iqamah-times.ahsenbaig.dev" > staging/CNAME
+      - name: Build the site
+        run: node scripts/build-site.js dist /tmp/masjidal_iqamah.json
 
       # Must never stop a deploy
       - name: Check the times published on Masjidal
         id: check
         continue-on-error: true
         run: |
-          report=$(node scripts/check-masjidal.js staging/masjidal_iqamah.json)
+          report=$(node scripts/check-masjidal.js /tmp/masjidal_iqamah.json)
           {
             echo "report<<END_OF_REPORT"
             echo "$report"
@@ -66,10 +84,11 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: staging
+          path: dist
 
   deploy:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: production
@@ -82,7 +101,7 @@ jobs:
   alert:
     needs: build
     # An empty report closes the issue, so only act when the check really ran
-    if: github.ref == 'refs/heads/main' && needs.build.outputs.checked == 'success'
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.outputs.checked == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
